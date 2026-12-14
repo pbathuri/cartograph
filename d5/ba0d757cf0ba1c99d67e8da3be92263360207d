@@ -1,0 +1,43 @@
+tests/test_workflow_scenarios_cli.py
+  s_832edd05219b1b::t_49286bb70afe6a 3,21
+cartograph/embed.py
+  s_832edd05219b1b::t_80426082eeb338 19,243-244
+cartograph/platform_support.py
+  s_832edd05219b1b::t_4de60525279929 1,20-74
+cartograph/retrieve.py
+  s_832edd05219b1b::t_514b541e50dcde 372-373,406
+cartograph/skill_catalog.py
+  s_832edd05219b1b::t_fa749dd73360ac 23,195-196
+cartograph/workflow_eval.py
+  s_832edd05219b1b::t_8eb057bf398984 8,14-15,23-25,27,49,59,76,81,96,112,119,133-143,148-162,164-166,170-171,181,183-191
+cartograph/workflow_scenarios.py
+  s_832edd05219b1b::t_9b529479d5db5a 47,59,65,76,83,94,101,118,354-355
+tests/test_handoffs.py
+  s_832edd05219b1b::t_48bbdccf3faee3 22,65,82,89,94,109,116,218,221,248,250,257,266,282,315,327
+tests/test_lineage_queries.py
+  s_832edd05219b1b::t_cb1155d56820d9 5,27-30,36,96,164-187
+tests/test_process_status.py
+  s_832edd05219b1b::t_c275c8a415c8d7 1-117
+tests/test_skill_catalog.py
+  s_832edd05219b1b::t_0968b7f8a0326a 15,130,140,170,181,195
+tests/test_task_identifier_ranking.py
+  s_832edd05219b1b::t_d663c9c618b0d2 175-184
+tests/test_workflow_eval.py
+  s_832edd05219b1b::t_d3370bc36dd2b1 51-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d5ba0d757cf0ba1c99d67e8da3be92263360207d",
+  "prompts": {},
+  "sessions": {
+    "s_832edd05219b1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "unknown"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
