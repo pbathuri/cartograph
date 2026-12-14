@@ -522,3 +522,37 @@ token for anything that writes.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Versioned skills and paired evidence
+
+The [Cartograph workflow skill](skills/cartograph-workflow/SKILL.md) and
+[skill-evaluation skill](skills/cartograph-skill-evaluation/SKILL.md) provide portable,
+first-party instructions. From a source checkout, register them locally:
+
+```bash
+carto skills sync --root ./skills
+carto skills search cartograph-workflow
+carto skills benchmark-prepare --help
+carto tasks health
+```
+
+Catalog refresh reads already-local roots; it does not download or activate skills.
+[Real-task logging](docs/real-task-logging.md) retains exact versions and separate
+selection, application and outcome events. [Paired replay evaluation](docs/paired-skill-replays.md)
+and [effectiveness evidence](docs/skill-effectiveness.md) require fixed, hash-bound
+inputs and baseline/assisted answers. Preparation does not run an actor. Evaluation
+recomputes every case rather than accepting submitted scores or success flags.
+
+The initial six-pair pilot scored **48/48 in both conditions**. No improvement was
+established, so no ranking boost was applied. The checklist has a ceiling effect;
+this does not establish that skills are useless or that results generalize to code
+changes, other models or production workflows. Private evaluation artifacts are not
+part of this repository. Broader task execution and held-out evaluations are still
+needed before stronger utility claims.
+
+Any influence remains bounded to an applicable task family and the exact current
+skill version. New errors, stale evidence or changed instructions block a boost.
+Descriptor-protected evaluation/intake and artifact-backed completion require POSIX
+filesystem capabilities; unsupported platforms fail closed. See the workflow docs
+for the available read/start paths and explicit limitations.

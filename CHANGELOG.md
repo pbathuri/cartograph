@@ -2,6 +2,17 @@
 
 All notable changes to Cartograph (`cartograph__v1`) are documented here. Versioning is semantic.
 
+## [2.1.0] — 2026-12-13
+
+- Add scoped task context and completeness receipts, source freshness snapshots, schema-guided relationships, provenance-backed lineage and revision-aware handoffs.
+- Preserve imported projects, graph records and historical source/skill evidence; improve incremental index publication, scoped FTS and narrow inventory queries.
+- Add local-only skill catalog refresh, exact-version skill/task lifecycle journals and bounded workflow health reporting. Recommendations and reported outcomes remain distinct from verified execution.
+- Add paired, hash-bound skill replays and a separate effectiveness journal. Recommendation influence requires matching current skill bytes and task family, at least three distinct cases, positive gain, and no score or criterion regression; the boost is capped at 5%. Ordinary success reports cannot train ranking.
+- The initial six-pair pilot tied: 48/48 baseline and 48/48 assisted. It establishes no incremental benefit and activates no ranking boost. These are sanitized workflow replays with fixed Boolean checks, not randomized field evidence or authenticated actor independence.
+- Ship portable first-party `cartograph-workflow` and `cartograph-skill-evaluation` skills. Personal graphs, journals and raw evaluation artifacts are excluded.
+- Descriptor-based live evaluation, selective intake and artifact observation explicitly require supported POSIX primitives; other CLI/MCP imports remain available. Unsupported paths fail before writes.
+- Gate tag publication on the full CI matrix and correct the Trusted Publishing environment documentation.
+
 ## [2.0.3] — 2026-11-23
 
 Found by auditing a real 7.1M-chunk, 604k-file graph with a 30-question workflow eval. The eval
