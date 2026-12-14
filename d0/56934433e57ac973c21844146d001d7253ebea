@@ -1,0 +1,193 @@
+cartograph/ingest.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 8,71-73,121-141,145-160,351-353,390-393,400-425,429,455-456
+cartograph/lineage_store.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-406
+cartograph/completeness.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-55
+cartograph/workflow_eval.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-348
+cartograph/improve.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 3,13,47-48,50,55-56,64-68,76-77,84-85,90-92,109,124
+tests/test_model_output.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-40
+tests/test_task_logging.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-323
+tests/test_evidence_expansion.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-160
+cartograph/capabilities.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-164
+cartograph/aliases.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-218
+cartograph/graph_queries.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-261
+cartograph/retention.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-51
+cartograph/skill_relevance.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-70
+tests/test_completeness.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-103
+tests/test_query_integration.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-228
+tests/test_workflow_eval.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-50
+tests/test_task_verified.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-37
+tests/test_task_context.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-186
+cartograph/workflow_health.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-114
+tests/test_source_repair_integration.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-130
+tests/test_graph_queries.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-230
+tests/test_task_snapshot.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-73
+cartograph/task_evidence.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-185
+tests/test_task_identifier_ranking.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-174
+tests/test_coverage.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-176
+tests/test_skill_relevance.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-108
+tests/test_scoped_fts_plan.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-68
+tests/test_skill_catalog.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-288
+tests/test_source_freshness.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-150
+tests/test_source_snapshots.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-240
+cartograph/workflow_scenarios.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-363
+cartograph/storage.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 16-20,102,105-107,163-216,241-270,275-277,289-290,292-294,299-300,318,320,331,334,393-396,398
+tests/test_index_status_coverage.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-36
+cartograph/cli.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 36-397,529-539,570-579,584-594,598-600,605-606,612-739,746,748-749,753,755-756,1281-1313,1359-1363
+tests/test_mcp_contract.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 34-35
+tests/test_aliases.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-171
+tests/test_workflow_health.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-174
+tests/test_skill_outcomes_integration.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-102
+tests/test_live_eval.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-174
+docs/agent-workflow-evaluation.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-130
+tests/test_workflow_scenarios_cli.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-28
+cartograph/graphnet.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 174-185
+cartograph/evidence.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-109
+cartograph/handoffs.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-338
+cartograph/task_logging.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-295
+tests/test_import_graph_edges.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-56
+tests/test_index_incremental.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 29-72
+docs/skill-outcomes.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-65
+docs/automatic-skill-refresh.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-43
+cartograph/lineage_queries.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-150
+cartograph/embed.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 24,37-40,51-57,82-83,105-116,128,270-280,287-289,291-293,300-309,346-362,382-386,390-404,406-439,441-448,454-466,469-470,480-484,489-491,508,522-538,540-562,565-567,569-580,582-597,599-600
+cartograph/index_staging.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-177
+tests/test_handoff_workflow_integration.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-72
+tests/test_selective_ingest.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-280
+tests/test_skill_assessments.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-175
+tests/test_skill_outcomes.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-291
+tests/test_workflow_scenarios.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-114
+tests/test_skill_auto_refresh.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-231
+tests/test_lineage_queries.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-162
+cartograph/live_eval.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-399
+tests/test_selective_index_contract.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-84
+docs/live-agent-evaluation.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-66
+README.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 51-52,84-301,310,337-342
+cartograph/source_snapshots.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-315
+docs/handoffs-and-selective-context.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-75
+tests/test_live_eval_cases.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-209
+docs/provenance-lineage.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-95
+tests/test_lineage_store.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-346
+cartograph/selective_ingest.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-230
+cartograph/mcp_server.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 20-24,45-238,249,251-254,402-407,434-443,459-508,513-564,570,572-573,591-592,596-597,672-674,677-680,691-692,697-698
+tests/test_import_retention.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-135
+tests/test_handoffs.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-357
+cartograph/live_eval_cases.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-325
+cartograph/source_freshness.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-89
+tests/test_index_staging.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-341
+tests/test_unicode_ingest.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-140
+tests/test_retention_gate.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-129
+cartograph/coverage.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-143
+cartograph/skill_outcomes.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-303
+cartograph/entities.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 278-281,283,293,297-298,319,376-382,384,414-415,425,427
+cartograph/progress_view.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 34-38,40
+cartograph/retrieve.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 146-147,154-163,166,182-183,264,269,279-280,288-296,300,304-306,311,317-319,329,332-333,350-352,366-367,369-623
+tests/test_capabilities.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-116
+tests/test_skill_catalog_integration.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-205
+docs/real-task-logging.md
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-75
+cartograph/skill_catalog.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-534
+tests/test_task_evidence.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-89
+cartograph/skill_assessments.py
+  s_c824f9e1cf06bf::t_0804b2617c940e 1-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d056934433e57ac973c21844146d001d7253ebea",
+  "prompts": {},
+  "sessions": {
+    "s_c824f9e1cf06bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
