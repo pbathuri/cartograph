@@ -20,6 +20,7 @@ from pathlib import Path
 import yaml
 
 from .config import home
+from .platform_support import process_may_be_alive
 from .skill_relevance import ALGORITHM_VERSION, rank_metadata
 
 MAX_SKILL_BYTES = 1024 * 1024
@@ -191,13 +192,8 @@ def _default_roots() -> list[str]:
 
 
 def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True  # Permission errors and unknown platforms fail closed.
+    """Unknown process state retains its lock; never signal a Windows owner."""
+    return process_may_be_alive(pid)
 
 
 def _safe_refresh_path(path: Path) -> None:

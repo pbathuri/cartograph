@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import sqlite3
 
 import pytest
 from typer.testing import CliRunner
@@ -23,16 +24,16 @@ def fixture(tmp_path):
         root.mkdir()
         store.upsert_project(name, str(root))
         roots[name] = root
-    (roots['producer'] / 'build.py').write_text('write_schema("schema.json")\n')
-    (roots['producer'] / 'schema.json').write_text('{"fields": ["value"]}\n')
-    (roots['consumer'] / 'read.py').write_text('def load():\n    return read_schema("schema.json")\n')
-    (roots['consumer'] / 'test_read.py').write_text('from read import load\nassert load()["value"]\n')
+    (roots['producer'] / 'build.py').write_text('write_schema("schema.json")\n', encoding="utf-8", newline="\n")
+    (roots['producer'] / 'schema.json').write_text('{"fields": ["value"]}\n', encoding="utf-8", newline="\n")
+    (roots['consumer'] / 'read.py').write_text('def load():\n    return read_schema("schema.json")\n', encoding="utf-8", newline="\n")
+    (roots['consumer'] / 'test_read.py').write_text('from read import load\nassert load()["value"]\n', encoding="utf-8", newline="\n")
 
     def assertion(key, relation, project, path, target):
         raw = (roots[project] / path).read_bytes()
         return dict(id=key, relation=relation, source=dict(project=project, path=path), target=target,
                     evidence=[dict(start_line=1, end_line=len(raw.decode().splitlines()),
-                                   sha256=hashlib.sha256(raw).hexdigest(), quote=raw.decode().rstrip('\n'))])
+                                   sha256=hashlib.sha256(raw).hexdigest(), quote='\n'.join(raw.decode('utf-8').splitlines()))])
 
     resource = dict(project='producer', path='schema.json', kind='schema')
     manifest = dict(schema_version=1, manifest_id='shared-schema', assertions=[
@@ -92,7 +93,7 @@ def test_stale_source_and_historical_versions_remain_readable(fixture):
     import_lineage(store, manifest, apply=True)
     first = lineage_query(store, 'producer', limit=1)
     old_id = first['items'][0]['assertion_id']
-    (roots['producer']/'build.py').write_text('new producer source\n')
+    (roots['producer']/'build.py').write_text('new producer source\n', encoding="utf-8", newline="\n")
     old = lineage_evidence(store, old_id, project='producer')
     assert old['provenance_status']['source_freshness']['state'] == 'changed'
     assert old['evidence'][0]['quote'] == 'write_schema("schema.json")'
@@ -160,3 +161,27 @@ def test_historical_evidence_survives_project_registration_removal(fixture):
     assert item['provenance_status']['graph_identity'] == 'changed'
     with pytest.raises(ValueError):
         lineage_evidence(store, old_id, project='unrelated')
+
+
+def test_crlf_lineage_keeps_raw_bytes_and_canonical_line_quote(fixture):
+    store, manifest, roots = fixture
+    source = roots['consumer'] / 'read.py'
+    raw = b'def load():\r\n    return read_schema("schema.json")\r\n'
+    source.write_bytes(raw)
+    assertion = copy.deepcopy(manifest['assertions'][1])
+    digest = hashlib.sha256(raw).hexdigest()
+    assertion['evidence'][0]['sha256'] = digest
+    assertion['evidence'][0]['quote'] = '\n'.join(raw.decode('utf-8').splitlines())
+    manifest['assertions'] = [assertion]
+    graph_before = store.path.read_bytes()
+    import_lineage(store, manifest, apply=True)
+    item = lineage_query(store, 'consumer')['items'][0]
+    saved = lineage_evidence(store, item['assertion_id'], project='consumer')
+    assert saved['evidence'][0]['sha256'] == digest
+    assert saved['evidence'][0]['quote'] == assertion['evidence'][0]['quote']
+    with sqlite3.connect(lineage_path(store).as_uri() + '?mode=ro', uri=True) as db:
+        assert db.execute('SELECT raw FROM sources WHERE sha256=?', (digest,)).fetchone()[0] == raw
+    assert source.read_bytes() == raw and store.path.read_bytes() == graph_before
+    manifest['assertions'][0]['evidence'][0]['quote'] = 'different quoted content'
+    with pytest.raises(ValueError, match='quote mismatch'):
+        import_lineage(store, manifest, apply=True)

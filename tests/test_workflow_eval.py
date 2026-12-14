@@ -48,3 +48,36 @@ def test_missing_completeness_is_a_failed_evaluation(monkeypatch):
 def test_timeout_is_bounded(timeout):
     with pytest.raises(ValueError):
         run_evaluation(timeout=timeout)
+
+
+def test_threaded_pipe_reader_preserves_real_stdio_workflow(monkeypatch):
+    from cartograph import workflow_eval
+    monkeypatch.setattr(workflow_eval, '_THREADED_PIPE_READ', True)
+    report = workflow_eval.run_evaluation()
+    assert report['passed'], report
+    assert report['transport'] == 'mcp_stdio'
+    assert report['live_graph_accessed'] is False
+
+
+@pytest.mark.parametrize("mode", ["stall", "oversize"])
+def test_threaded_pipe_reader_bounds_response_and_cleans_up(monkeypatch, mode):
+    import sys
+    from cartograph import workflow_eval
+    monkeypatch.setattr(workflow_eval, '_THREADED_PIPE_READ', True)
+    real_popen = workflow_eval.subprocess.Popen
+    body = ("import sys,time; sys.stdin.readline(); "
+            + ("sys.stdout.write('x' * 2100000); sys.stdout.flush(); " if mode == 'oversize' else "")
+            + "time.sleep(30)")
+
+    def fixture_process(command, **kwargs):
+        return real_popen([sys.executable, '-c', body], **kwargs)
+
+    monkeypatch.setattr(workflow_eval.subprocess, 'Popen', fixture_process)
+    client = workflow_eval._Client(dict(os.environ), timeout=2 if mode == 'oversize' else 0.2)
+    try:
+        with pytest.raises(ValueError if mode == 'oversize' else TimeoutError):
+            client.request('initialize')
+    finally:
+        client.close()
+    assert client.process.poll() is not None
+    assert not client._reader.is_alive()

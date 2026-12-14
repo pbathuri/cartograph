@@ -369,6 +369,8 @@ def context(query: str, store: Store, cfg: Config, *, mode: str = "mix", max_tok
 
 
 def _explicit_identifiers(goal: str) -> list[str]:
+    # Match path targets across host separators without changing source evidence.
+    goal = goal.replace("\\", "/")
     words = re.findall(r"\b[A-Za-z_]\w*(?:[./:]\w[\w-]*)*\b", goal)
     quoted = re.findall(r"`([A-Za-z_]\w*(?:[./:]\w[\w-]*)*)`", goal)
     return list(dict.fromkeys(quoted + [word for word in words if
@@ -401,7 +403,7 @@ def _prioritize_identifiers(goal: str, chunks: list[dict]) -> list[dict]:
         python_source = chunk.get("evidence_role") == "implementation" and bool(
             re.search(r"\.py(?::| |$)", chunk.get("cite", ""), re.I))
         definitions = len({name for name, _ in python_definition_matches(text, symbols)}) if python_source else 0
-        mentions = sum(bool(pattern.search(text + "\n" + chunk.get("cite", ""))) for pattern in patterns)
+        mentions = sum(bool(pattern.search(text + "\n" + chunk.get("cite", "").replace("\\", "/"))) for pattern in patterns)
         return -definitions, -mentions
 
     ranked = sorted(chunks, key=score)

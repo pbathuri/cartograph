@@ -172,3 +172,13 @@ def test_definition_packet_budget_includes_lookup_and_required_test(mixed_source
         # requirement gap rather than treating the lookup metadata as evidence.
         assert packet["completeness"]["status"] == "partial"
         assert packet["completeness"]["missing_candidate_types"] == ["tests"]
+
+
+@pytest.mark.parametrize("goal", ["Explain src/grader.py", r"Explain src\grader.py"])
+@pytest.mark.parametrize("cite", ["/project/src/grader.py:L1", r"C:\project\src\grader.py:L1"])
+def test_path_ranking_normalizes_separators_without_rewriting_evidence(goal, cite):
+    generic = {"text": "current generic source", "cite": "cli.py:L1"}
+    target = {"text": r"literal = 'a\b'", "cite": cite}
+    before = dict(target)
+    assert R._prioritize_identifiers(goal, [generic, target]) == [target, generic]
+    assert target["text"] == before["text"] and target["cite"] == before["cite"]

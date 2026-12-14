@@ -12,7 +12,7 @@ def skill(root, folder="first", *, name="compiler", description="Build compiler 
     path = root / folder / "SKILL.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     text = f"---\nname: {name}\ndescription: {description}\nmetadata:\n  version: '{version}'\n---\n{body}\n"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return path
 
 
@@ -127,7 +127,7 @@ def test_malformed_frontmatter_retains_previous_valid_version(tmp_path, frontmat
     path = skill(root)
     C.sync_catalog([str(root)])
     old = C.search_skills("compiler")["skills"][0]
-    path.write_text("---\n" + frontmatter + "\n---\nBody")
+    path.write_text("---\n" + frontmatter + "\n---\nBody", encoding="utf-8", newline="\n")
     result = C.sync_catalog([str(root)])
     assert result["unavailable"] == 1 and result["versions"] == 1
     assert C.read_skill(old["id"])["version"] == old["version"]
@@ -137,7 +137,7 @@ def test_unknown_optional_metadata_never_serializes_dates_or_executes_refs(tmp_p
     root = tmp_path / "skills"
     path = skill(root)
     path.write_text("---\nname: compiler\ndescription: Build compiler\nunknown: 2026-01-01\n"
-                    "allowed-tools: [Bash, Read]\ncompatibility: local\nreferences: [references/a.md]\n---\nFull text")
+                    "allowed-tools: [Bash, Read]\ncompatibility: local\nreferences: [references/a.md]\n---\nFull text", encoding="utf-8", newline="\n")
     C.sync_catalog([str(root)])
     item = C.search_skills("compiler")["skills"][0]
     read = C.read_skill(item["id"])
@@ -167,7 +167,7 @@ def test_changed_source_is_observed_without_automatic_sync(tmp_path):
     C.sync_catalog([str(root)])
     item = C.search_skills("compiler")["skills"][0]
     before = C.catalog_path().read_bytes()
-    path.write_text("later unindexed text")
+    path.write_text("later unindexed text", encoding="utf-8", newline="\n")
     read = C.read_skill(item["id"])
     assert read["source_observation"]["status"] == "changed"
     assert read["version"] == item["version"]
@@ -178,7 +178,7 @@ def test_changed_source_is_observed_without_automatic_sync(tmp_path):
 def test_corruption_is_never_overwritten(tmp_path, corruption):
     path = C.catalog_path()
     path.parent.mkdir(parents=True)
-    path.write_text(corruption)
+    path.write_text(corruption, encoding="utf-8", newline="\n")
     with pytest.raises(ValueError, match="preserved"):
         C.sync_catalog([str(tmp_path / "skills")])
     assert path.read_text() == corruption
@@ -192,7 +192,7 @@ def test_lock_preserves_catalog_and_existing_lock(tmp_path):
     target = C.catalog_path()
     before = target.read_bytes()
     lock = target.with_suffix(".lock")
-    lock.write_text("another sync")
+    lock.write_text("another sync", encoding="utf-8", newline="\n")
     with pytest.raises(ValueError, match="locked"):
         C.sync_catalog([str(root)])
     assert target.read_bytes() == before and lock.read_text() == "another sync"

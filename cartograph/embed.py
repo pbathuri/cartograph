@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .config import Config, db_path, index_dir
 from .storage import Store
+from .platform_support import process_may_be_alive
 
 DOC_PREFIX = "search_document: "
 QUERY_PREFIX = "search_query: "
@@ -239,29 +240,8 @@ def _write_progress(tmp: Path, **kw) -> None:
 
 
 def pid_alive(pid) -> bool:
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return False
-    if pid <= 0:
-        return False
-    if os.name == "nt":                     # os.kill(pid, 0) would terminate the process on Windows
-        import ctypes
-        k32 = ctypes.windll.kernel32        # type: ignore[attr-defined]
-        h = k32.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION
-        if not h:
-            return False
-        code = ctypes.c_ulong()
-        ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
-        k32.CloseHandle(h)
-        return bool(ok) and code.value == 259                # STILL_ACTIVE
-    try:
-        os.kill(pid, 0)
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
+    """Conservative shared probe; status checks never signal Windows processes."""
+    return process_may_be_alive(pid)
 
 
 def index_status() -> dict:

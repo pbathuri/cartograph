@@ -19,7 +19,7 @@ def graph(tmp_path, monkeypatch):
     root = tmp_path / 'project'
     root.mkdir()
     source = root / 'example.py'
-    source.write_text('transport_retry_timeout = 1\n')
+    source.write_text('transport_retry_timeout = 1\n', encoding="utf-8", newline="\n")
     store = Store(tmp_path / 'graph.sqlite')
     pid = store.upsert_project('sample', str(root))
     fid = store.upsert_file(pid, str(source), '.py', hashlib.sha1(source.read_bytes()).hexdigest())
@@ -62,7 +62,7 @@ def test_ready_immutable_history_and_no_main_writes(graph):
 def test_disk_drift_without_graph_change(graph, change):
     saved = create(graph)
     before = graph[0].path.read_bytes()
-    graph[1].write_text('new bytes') if change == 'changed' else graph[1].unlink()
+    graph[1].write_text('new bytes', encoding="utf-8", newline="\n") if change == 'changed' else graph[1].unlink()
     result = resume_handoff(graph[0], saved['handoff_id'])
     assert result['state'] == 'needs_refresh'
     assert 'evidence:0' in result['reasons']
@@ -79,19 +79,19 @@ def test_revision_drift(graph, change, tmp_path):
     elif change == 'project':
         store.upsert_project('sample', str(tmp_path / 'elsewhere'))
     elif change == 'snapshot':
-        graph[1].write_text('transport retry timeout changed')
+        graph[1].write_text('transport retry timeout changed', encoding="utf-8", newline="\n")
         repair_sources(store, project='sample', apply=True)
     elif change == 'lineage':
         store.path.with_name(store.path.name + '.lineage.sqlite').write_bytes(b'changed')
     else:
         from cartograph.config import index_dir
         index_dir().mkdir(parents=True)
-        (index_dir() / 'progress.json').write_text('{}')
+        (index_dir() / 'progress.json').write_text('{}', encoding="utf-8", newline="\n")
     assert resume_handoff(store, saved['handoff_id'])['state'] == 'needs_refresh'
 
 
 def test_snapshot_handle_pins_hash_and_ordinal(graph):
-    graph[1].write_text('transport retry timeout repaired')
+    graph[1].write_text('transport retry timeout repaired', encoding="utf-8", newline="\n")
     repair_sources(graph[0], project='sample', apply=True)
     saved = create(graph)
     handle = saved['evidence_handles'][0]
@@ -106,14 +106,14 @@ def test_skill_pinned_full_and_changed_version(graph, tmp_path):
     path = root / 'transport' / 'SKILL.md'
     path.parent.mkdir(parents=True)
     original = '---\nname: transport\ndescription: transport retry timeout\n---\nFull instructions.\n'
-    path.write_text(original)
+    path.write_text(original, encoding="utf-8", newline="\n")
     sync_catalog([str(root)])
     candidate = search_skills('transport retry timeout')['skills'][0]
     selection = {'skill_id': candidate['id'], 'version': candidate['version']}
     saved = create(graph, skills=[selection])
     assert saved['skills'][0]['text'] == original
     assert resume_handoff(graph[0], saved['handoff_id'])['state'] == 'ready'
-    path.write_text(original + 'New instructions.\n')
+    path.write_text(original + 'New instructions.\n', encoding="utf-8", newline="\n")
     assert resume_handoff(graph[0], saved['handoff_id'])['state'] == 'needs_refresh'
     sync_catalog([str(root)])
     result = resume_handoff(graph[0], saved['handoff_id'])
@@ -215,10 +215,10 @@ def test_unsynced_skill_cannot_be_pinned(graph, tmp_path):
     root = tmp_path / 'skills'
     path = root / 'transport' / 'SKILL.md'
     path.parent.mkdir(parents=True)
-    path.write_text('---\nname: transport\ndescription: transport retry timeout\n---\nOriginal\n')
+    path.write_text('---\nname: transport\ndescription: transport retry timeout\n---\nOriginal\n', encoding="utf-8", newline="\n")
     sync_catalog([str(root)])
     candidate = search_skills('transport retry timeout')['skills'][0]
-    path.write_text('Unsynced source change')
+    path.write_text('Unsynced source change', encoding="utf-8", newline="\n")
     with pytest.raises(ValueError, match='source is not current'):
         create(graph, skills=[{'skill_id': candidate['id'], 'version': candidate['version']}])
     assert not handoff_path(graph[0]).exists()
@@ -245,16 +245,16 @@ def test_external_building_index_and_published_precedence(graph, tmp_path):
     external.mkdir()
     pointer_path(index_dir()).parent.mkdir(parents=True, exist_ok=True)
     pointer_path(index_dir()).write_text(json.dumps({'index': str(index_dir().resolve()),
-                                                   'checkpoint': str(external)}))
+                                                   'checkpoint': str(external)}), encoding="utf-8", newline="\n")
     saved = create(graph)
-    (external / 'ann.json').write_text('{}')
+    (external / 'ann.json').write_text('{}', encoding="utf-8", newline="\n")
     assert resume_handoff(graph[0], saved['handoff_id'])['state'] == 'needs_refresh'
     # Once a published index exists, unrelated external build writes are ignored.
     index_dir().mkdir()
     for filename in ('vectors.npy', 'chunk_ids.npy', 'project_ids.npy'):
         (index_dir() / filename).write_bytes(b'published')
     before = _state(graph[0], 'sample')['index_revision']
-    (external / 'ann.json').write_text('{"new":true}')
+    (external / 'ann.json').write_text('{"new":true}', encoding="utf-8", newline="\n")
     assert _state(graph[0], 'sample')['index_revision'] == before
 
 
@@ -263,7 +263,7 @@ def test_source_changes_during_capture_rejected(graph, monkeypatch):
 
     def changed(*args, **kwargs):
         packet = real(*args, **kwargs)
-        graph[1].write_text('modified after retrieval')
+        graph[1].write_text('modified after retrieval', encoding="utf-8", newline="\n")
         return packet
 
     monkeypatch.setattr(retrieve, 'task_context', changed)
@@ -279,7 +279,7 @@ def lineage_graph(graph, tmp_path):
     target_root = tmp_path / 'consumer'
     target_root.mkdir()
     target = target_root / 'result.csv'
-    target.write_text('result\n1\n')
+    target.write_text('result\n1\n', encoding="utf-8", newline="\n")
     graph[0].upsert_project('consumer', str(target_root))
     manifest = {'schema_version': 1, 'manifest_id': 'handoff-build', 'assertions': [{
         'id': 'result', 'relation': 'PRODUCES_ARTIFACT',
@@ -312,7 +312,7 @@ def test_lineage_capture_ready_and_original_quotes(lineage_graph):
 def test_lineage_endpoint_drift(lineage_graph, endpoint):
     graph, _, assertion_id, target = lineage_graph
     saved = create(graph, lineage_ids=[assertion_id])
-    (graph[1] if endpoint == 'source' else target).write_text('changed')
+    (graph[1] if endpoint == 'source' else target).write_text('changed', encoding="utf-8", newline="\n")
     resumed = resume_handoff(graph[0], saved['handoff_id'])
     assert resumed['state'] == 'needs_refresh'
     assert f'lineage:{assertion_id}' in resumed['reasons']
@@ -324,7 +324,7 @@ def test_lineage_missing_endpoint_capture_needs_refresh(lineage_graph):
     target.unlink()
     saved = create(graph, lineage_ids=[assertion_id])
     assert resume_handoff(graph[0], saved['handoff_id'])['state'] == 'needs_refresh'
-    target.write_text('result\n1\n')
+    target.write_text('result\n1\n', encoding="utf-8", newline="\n")
     assert resume_handoff(graph[0], saved['handoff_id'])['state'] == 'needs_refresh'
 
 

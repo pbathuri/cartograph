@@ -5,11 +5,14 @@ No live graph, user config, model, or skill catalog is read or changed.
 """
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import os
 from pathlib import Path
 import selectors
+import queue
+import threading
 import sqlite3
 import subprocess
 import sys
@@ -17,8 +20,11 @@ import tempfile
 import time
 
 
+_THREADED_PIPE_READ = os.name == "nt"
+
+
 def _snapshot(path: Path) -> tuple[str, str]:
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         logical = hashlib.sha256("\n".join(db.iterdump()).encode()).hexdigest()
     return hashlib.sha256(path.read_bytes()).hexdigest(), logical
 
@@ -40,7 +46,7 @@ def _seed(root: Path) -> dict:
         path = root / "sources" / project / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         text = "Context transport retry implementation and regression checks. " + "Evidence boundary. " * 90
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         digest = hashlib.sha1(path.read_bytes()).hexdigest()
         fid = store.upsert_file(projects[project], str(path), path.suffix, digest)
         store.add_chunks(fid, [text, "Adjacent transport context.", "Final timeout edge case."], ["L1", "L2", "L3"])
@@ -50,7 +56,7 @@ def _seed(root: Path) -> dict:
     # Unavailable original is preserved as indexed evidence, not deleted.
     Path(anchors[-1]["path"]).unlink()
     # A changed original still has its old, explicit indexed identity.
-    Path(anchors[2]["path"]).write_text("Changed consumer implementation", encoding="utf-8")
+    Path(anchors[2]["path"]).write_text("Changed consumer implementation", encoding="utf-8", newline="\n")
     with store.cursor() as db:
         db.execute("INSERT INTO entities(id,kind,name) VALUES(1,'package','pypi/context')")
         for anchor in anchors:
@@ -67,12 +73,12 @@ def _seed(root: Path) -> dict:
              ("neighbor", "consumer.py"): 'def load():\n    return read_schema("schema.json")\n',
              ("neighbor", "test_consumer.py"): 'from consumer import load\nassert load()["value"]\n'}
     for (project, name), text in files.items():
-        (source_root / project / name).write_text(text, encoding="utf-8")
+        (source_root / project / name).write_text(text, encoding="utf-8", newline="\n")
     def assertion(key, relation, project, filename, target):
         raw = (source_root / project / filename).read_bytes()
         return dict(id=key, relation=relation, source=dict(project=project, path=filename), target=target,
                     evidence=[dict(start_line=1, end_line=len(raw.decode().splitlines()),
-                                   sha256=hashlib.sha256(raw).hexdigest(), quote=raw.decode().rstrip("\n"))])
+                                   sha256=hashlib.sha256(raw).hexdigest(), quote="\n".join(raw.decode("utf-8").splitlines()))])
     schema = dict(project="active", path="schema.json", kind="schema")
     import_lineage(store, dict(schema_version=1, manifest_id="evaluation", assertions=[
         assertion("producer", "PRODUCES_ARTIFACT", "active", "builder.py", schema),
@@ -87,7 +93,7 @@ def _seed(root: Path) -> dict:
                               ("azure-deploy", "Deploy applications to Azure cloud.")):
         folder = skill_root / name
         folder.mkdir()
-        (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {description}\n---\nInspect the declared task scope.\n")
+        (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {description}\n---\nInspect the declared task scope.\n", encoding="utf-8", newline="\n")
     sync_catalog([str(skill_root)])
     item = search_skills("retry timeout", max_tokens=2000)["skills"][0]
     run = begin_skill(goal="retry timeout", skill_id=item["id"], version=item["version"],
@@ -103,14 +109,14 @@ def _seed(root: Path) -> dict:
         folder.mkdir()
         path = folder / "example.py"
         body = "handoff boundary original evidence\n"
-        path.write_text(body)
+        path.write_text(body, encoding="utf-8", newline="\n")
         pid = store.upsert_project(name, str(folder))
         fid = store.upsert_file(pid, str(path), ".py", hashlib.sha1(path.read_bytes()).hexdigest())
         store.add_chunks(fid, [body], ["L1"])
         handoff_sources[name] = path
     handoffs = {name: create_handoff(store, project=name, goal="handoff boundary", summary="Synthetic resume fixture",
                                     request_id=name, max_tokens=2400)["handoff_id"] for name in handoff_sources}
-    handoff_sources["handoff-stale"].write_text("later source bytes\n")
+    handoff_sources["handoff-stale"].write_text("later source bytes\n", encoding="utf-8", newline="\n")
     set_alias(store, kind="project", alias="neighbor", canonical="active", reason="Synthetic association fixture only",
               evidence=["Not a real-world identity claim"], request_id="fixture-alias")
     return {"anchors": anchors, "skill": item, "skill_run_id": run["run_id"], "handoffs": handoffs}
@@ -124,17 +130,45 @@ class _Client:
         self.process = subprocess.Popen([sys.executable, "-m", "cartograph.mcp_server", "--read-only"],
                                         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, bufsize=0)
-        self.selector = selectors.DefaultSelector()
-        self.selector.register(self.process.stdout, selectors.EVENT_READ)
+        self.selector = None
+        self._reader = None
+        self._reader_stop = threading.Event()
+        if _THREADED_PIPE_READ:
+            # Windows selectors accept sockets, not subprocess pipe handles.
+            self._blocks = queue.Queue(maxsize=2)
+            self._reader = threading.Thread(target=self._read_pipe, daemon=True)
+            self._reader.start()
+        else:
+            self.selector = selectors.DefaultSelector()
+            self.selector.register(self.process.stdout, selectors.EVENT_READ)
         self.buffer = b""
         self.sequence = 0
         self.trace = []
 
+    def _read_pipe(self):
+        while not self._reader_stop.is_set():
+            try:
+                block = os.read(self.process.stdout.fileno(), 65536)
+            except (OSError, ValueError):
+                block = b""
+            while not self._reader_stop.is_set():
+                try:
+                    self._blocks.put(block, timeout=0.05)
+                    break
+                except queue.Full:
+                    continue
+            if not block:
+                return
+
     def close(self):
-        self.selector.close()
+        self._reader_stop.set()
+        if self.selector is not None:
+            self.selector.close()
         if self.process.poll() is None:
             self.process.kill()
         self.process.wait(timeout=5)
+        if self._reader is not None:
+            self._reader.join(timeout=5)
         self.process.stdin.close()
         self.process.stdout.close()
 
@@ -144,9 +178,17 @@ class _Client:
         self.process.stdin.write((json.dumps(request) + "\n").encode())
         while b"\n" not in self.buffer:
             remaining = min(15, self.deadline - time.monotonic())
-            if remaining <= 0 or not self.selector.select(remaining):
+            if remaining <= 0:
                 raise TimeoutError(f"MCP evaluation timed out at {method}")
-            block = os.read(self.process.stdout.fileno(), 65536)
+            if self.selector is None:
+                try:
+                    block = self._blocks.get(timeout=remaining)
+                except queue.Empty as exc:
+                    raise TimeoutError(f"MCP evaluation timed out at {method}") from exc
+            else:
+                if not self.selector.select(remaining):
+                    raise TimeoutError(f"MCP evaluation timed out at {method}")
+                block = os.read(self.process.stdout.fileno(), 65536)
             if not block:
                 raise RuntimeError("MCP server exited without a response")
             self.buffer += block
