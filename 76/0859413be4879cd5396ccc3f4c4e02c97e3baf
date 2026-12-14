@@ -1,0 +1,39 @@
+cartograph/source_snapshots.py
+  s_832edd05219b1b::t_6813e58f76e241 15,96-97,103
+tests/test_stat_observations.py
+  s_832edd05219b1b::t_6813e58f76e241 1-138
+cartograph/skill_catalog.py
+  s_832edd05219b1b::t_6813e58f76e241 23,56-57
+cartograph/source_freshness.py
+  s_832edd05219b1b::t_6813e58f76e241 19-21,26-46,98,107
+tests/test_workflow_scenarios_cli.py
+  s_c824f9e1cf06bf::t_20602930d3ebad 2,21-22
+cartograph/lineage_store.py
+  s_832edd05219b1b::t_6813e58f76e241 19,163-164,168
+.github/workflows/ci.yml
+  s_832edd05219b1b::t_8dfd0f9577a584 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "760859413be4879cd5396ccc3f4c4e02c97e3baf",
+  "prompts": {},
+  "sessions": {
+    "s_832edd05219b1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "unknown"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    },
+    "s_c824f9e1cf06bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
