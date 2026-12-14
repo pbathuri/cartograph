@@ -1,0 +1,32 @@
+CHANGELOG.md
+  s_c824f9e1cf06bf::t_9aba231d583910 10-11
+  s_c824f9e1cf06bf::t_02979ad114b986 5-9,12-15
+.github/workflows/ci.yml
+  s_c824f9e1cf06bf::t_b5d01893fd2865 4
+.github/workflows/release.yml
+  s_c824f9e1cf06bf::t_bfb1a1a4ad2d34 17-19,21
+README.md
+  s_c824f9e1cf06bf::t_8428d6a3d857c9 525-558
+cartograph/__init__.py
+  s_c824f9e1cf06bf::t_f601b4fcf429ea 4
+pyproject.toml
+  s_c824f9e1cf06bf::t_0fbc943bc05caa 8
+server.json
+  s_c824f9e1cf06bf::t_93e0aa1cdf1891 11,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "72af859d8057b04bed7a52dd7f07ca1c02efa63d",
+  "prompts": {},
+  "sessions": {
+    "s_c824f9e1cf06bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
