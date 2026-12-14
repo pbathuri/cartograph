@@ -5,7 +5,7 @@ import math
 import re
 from collections import Counter
 
-ALGORITHM_VERSION = "metadata-intent-v1"
+ALGORITHM_VERSION = "metadata-intent-paired-v2"
 _STOP = set("a an and are as at be by can do for from how i in is it me my of on or our that the this to use using want what when which with you your skill skills find help existing new task work improve while should need only first".split())
 _GENERIC = set("code context data evidence file local model preserve project source system tool".split())
 _NORMAL = {"reviews": "review", "reviewing": "review", "edits": "edit", "editing": "edit",

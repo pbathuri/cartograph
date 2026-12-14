@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Core Cartograph remains importable on Windows.
+    fcntl = None
 import hashlib
 import json
 import os
@@ -18,6 +21,19 @@ import subprocess
 import stat
 import sys
 import time
+
+from .platform_support import supports_secure_file_ops
+
+
+def platform_supported() -> bool:
+    return supports_secure_file_ops() and fcntl is not None and hasattr(os, "getuid")
+
+
+def require_platform() -> None:
+    if not platform_supported():
+        raise ValueError("Live evaluation requires POSIX directory handles, no-follow access and flock "
+                         "(supported on Linux/macOS); no unsafe pathname fallback is used")
+
 
 MARKER = "live-eval.json"
 WRITERS = {"skill_begin", "skill_record", "handoff_create"}
@@ -54,6 +70,7 @@ def _identity(path):
 
 def register_run(root: Path, *, home: Path, workspace: Path, case_id: str,
                  project: str, allowed_writes=(), allowed_files=("report.md", "answer.json"), checks=None):
+    require_platform()
     root = Path(root).absolute()
     if not root.is_dir() or root.is_symlink() or root.stat().st_uid != os.getuid():
         raise ValueError("run root must be an existing owned directory")
@@ -188,6 +205,7 @@ def _trace(root, m, event):
 
 
 def _tracked(root, tool, args, action):
+    require_platform()
     m = _manifest(root)
     start = time.monotonic()
     encoded = json.dumps(args, ensure_ascii=False)
@@ -377,6 +395,10 @@ def main():
     parser.add_argument("--path")
     parser.add_argument("--text")
     opts = parser.parse_args()
+    try:
+        require_platform()
+    except ValueError as exc:
+        parser.error(str(exc))
     if opts.operation == "catalog":
         result = catalog(opts.root)
     elif opts.operation == "call":

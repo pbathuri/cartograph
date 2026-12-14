@@ -10,6 +10,9 @@ from cartograph.live_eval_cases import _grade, _preserved, _result, _snapshot, g
 
 @pytest.fixture
 def prepared(tmp_path):
+    from cartograph.live_eval import platform_supported
+    if not platform_supported():
+        pytest.skip("Live fixture execution requires POSIX descriptor-pinned file access and flock")
     return prepare_live_cases(tmp_path)
 
 

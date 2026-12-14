@@ -63,3 +63,14 @@ delivery, read-only writer exclusion and truthful journal labels on an isolated 
 It does not establish LLM behavior. For behavioral verification, give a fresh agent a
 bounded task and inspect its chosen version, actual tool actions, artifact, and journal.
 Include an irrelevant task to verify abstention. Keep evaluation artifacts outside the graph.
+
+## Platform support for artifact observations
+
+Artifact hashing uses descriptor-pinned, no-follow file access and currently
+requires Linux/macOS POSIX primitives. Unsupported hosts fail explicitly before
+reading evidence; they do not use a weaker pathname fallback. Skill selection,
+reads, application reports without artifacts, and failed/abandoned outcomes
+without artifacts remain available. Successful outcomes requiring evidence cannot
+be certified on an unsupported host. Core retrieval and catalog reads remain
+available. `cartograph.platform_support.supports_secure_file_ops()` exposes this
+capability without filesystem access.

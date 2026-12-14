@@ -42,6 +42,12 @@ def _d(schema: dict, description: str, **extra) -> dict:
 
 
 TOOLS = [
+    {"name": "skill_evaluate", "writes": True,
+     "description": "Regrade a recognized fixed paired workflow suite and append utility evidence. Never accepts caller scores or verified flags. Mechanical replay results do not authenticate actors or establish general efficacy.",
+     "schema": _obj({"root": _d(_STR, "Existing absolute prepared benchmark directory."),
+                     "request_id": _d(_STR, "Idempotency key.")}, ("root", "request_id"))},
+    {"name": "skill_effectiveness", "description": "Read stored paired-workflow evidence summaries. No writes; recommendations regrade retained artifacts before bounded influence.",
+     "schema": _obj({})},
     {"name": "workflow_health", "description": "Read bounded counts of explicitly tracked tasks, unresolved skill lifecycles and catalog refresh status. No writes, efficacy score or inference about untracked agents.",
      "schema": _obj({"limit": _d(_INT, "Latest tasks to summarize (1..100, default 50).", minimum=1, maximum=100)})},
     {"name": "task_begin", "writes": True,
@@ -435,7 +441,8 @@ def _dispatch(rid: Any, name: str, args: dict) -> str:
         return _resp(rid, error=f"{name} writes local state; this server runs read-only", code=-32602)
     if name in {"skill_begin", "skill_record", "skill_run", "skill_runs", "skill_assess", "skill_assessments",
                 "handoff_create", "handoff_read", "handoff_resume", "alias_resolve", "alias_list",
-                "task_begin", "task_link_skill", "task_finish", "task_read", "task_runs", "workflow_health"}:
+                "task_begin", "task_link_skill", "task_finish", "task_read", "task_runs", "workflow_health",
+                "skill_evaluate", "skill_effectiveness"}:
         schema = _BY_NAME[name]["schema"]
         if not isinstance(args, dict) or set(args) - set(schema["properties"]):
             return _resp(rid, error=f"{name}: unknown arguments; use the advertised input schema", code=-32602)
@@ -456,6 +463,9 @@ def _dispatch(rid: Any, name: str, args: dict) -> str:
 
 
 def _run(rid: Any, name: str, args: dict) -> str:
+    if name in ("skill_evaluate", "skill_effectiveness"):
+        from .skill_effectiveness import record_suite, effectiveness_status
+        return _resp(rid, record_suite(**args) if name == "skill_evaluate" else effectiveness_status())
     if name == "workflow_health":
         from .workflow_health import workflow_health
         return _resp(rid, workflow_health(**args))

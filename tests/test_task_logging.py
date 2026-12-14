@@ -5,6 +5,8 @@ import os
 import sqlite3
 
 import pytest
+from cartograph.platform_support import supports_secure_file_ops
+
 from typer.testing import CliRunner
 
 from cartograph import task_logging as T, skill_catalog as C, skill_outcomes as S
@@ -13,6 +15,9 @@ from cartograph.storage import Store
 from cartograph import retrieve
 from cartograph.cli import app
 from cartograph.mcp_server import _handle
+
+
+requires_secure_files = pytest.mark.skipif(not supports_secure_file_ops(), reason="Artifact hashing requires POSIX descriptor-pinned file access")
 
 
 @pytest.fixture
@@ -74,6 +79,7 @@ def test_context_read_has_no_task_side_effect_and_begin_preserves_graph(prepared
     assert not S.outcomes_path().exists()
 
 
+@requires_secure_files
 def test_real_task_skill_lifecycle_and_history(prepared):
     task = begin(prepared)
     run = select(prepared)
@@ -110,6 +116,7 @@ def test_retries_replay_original_and_reject_conflicting_payload(prepared):
         T.finish_task(task['task_id'], outcome='failed', summary='different report', request_id='new')
 
 
+@requires_secure_files
 def test_no_skill_requires_explicit_reason_and_evidence_for_success(prepared):
     task = begin(prepared)
     with pytest.raises(ValueError, match='no_skill_reason'):
@@ -152,6 +159,7 @@ def test_failed_skill_blocks_success_but_can_close_failed_task(prepared):
     assert result['events'][-1]['linked_skill_states'][0]['outcome'] == 'failed'
 
 
+@requires_secure_files
 def test_workspace_swap_and_unsafe_evidence_rejected(prepared):
     task = begin(prepared)
     _, root, _ = prepared

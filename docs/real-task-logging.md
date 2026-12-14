@@ -73,3 +73,8 @@ or skill efficacy. Partial context packets are normal bounded retrieval results,
 not failed tasks. Untracked-agent adoption and current source freshness remain
 unknown. Task and skill journals have separate read snapshots, so the report
 explicitly disclaims atomic observations across those journals.
+
+Artifact-backed task success currently requires POSIX descriptor-pinned file
+access (Linux/macOS). On unsupported platforms, task start/read/link and honest
+no-artifact failed/abandoned closure remain available; artifact observations fail
+explicitly rather than bypassing their path-safety requirements.

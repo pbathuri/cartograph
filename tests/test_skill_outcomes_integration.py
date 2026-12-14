@@ -3,12 +3,17 @@ import hashlib
 import json
 
 import pytest
+from cartograph.platform_support import supports_secure_file_ops
+
 from typer.testing import CliRunner
 
 from cartograph.cli import app
 from cartograph.config import db_path
 from cartograph.mcp_server import _handle
 from cartograph.skill_catalog import catalog_path, sync_catalog, search_skills
+
+
+requires_secure_files = pytest.mark.skipif(not supports_secure_file_ops(), reason="Artifact hashing requires POSIX descriptor-pinned file access")
 
 
 @pytest.fixture
@@ -37,6 +42,7 @@ def call(name, args=None):
     return json.loads(response['result']['content'][0]['text'])
 
 
+@requires_secure_files
 def test_native_lifecycle_without_graph_or_catalog_changes(skill_workspace):
     item, source, workspace, isolated_home = skill_workspace
     assert not (isolated_home / 'graph.sqlite').exists()

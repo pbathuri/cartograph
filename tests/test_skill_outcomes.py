@@ -4,10 +4,15 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from cartograph.platform_support import supports_secure_file_ops
+
 
 from cartograph import skill_catalog as C
 from cartograph import skill_outcomes as O
 from cartograph.config import home
+
+
+requires_secure_files = pytest.mark.skipif(not supports_secure_file_ops(), reason="Artifact hashing requires POSIX descriptor-pinned file access")
 
 
 @pytest.fixture
@@ -30,6 +35,7 @@ def apply(run_id, request_id='apply-1'):
     return O.record_skill(run_id, stage='applied', summary='Used the compiler procedure to inspect the project', request_id=request_id)
 
 
+@requires_secure_files
 def test_state_ordering_and_agent_reported_evidence(prepared):
     kwargs, _, _ = prepared
     started = O.begin_skill(**kwargs)
@@ -67,6 +73,7 @@ def test_stale_source_and_history_after_catalog_update(prepared):
     assert abandoned['version'] == kwargs['version']
 
 
+@requires_secure_files
 def test_outcome_remains_pinned_after_application(prepared):
     kwargs, source, _ = prepared
     run_id = O.begin_skill(**kwargs)['run_id']
@@ -109,6 +116,7 @@ def test_racing_distinct_application_keys_only_one_wins(prepared):
     assert len(O.read_skill_run(run_id)['events']) == 3
 
 
+@requires_secure_files
 def test_artifact_paths_missing_escape_and_bounds(prepared, tmp_path):
     kwargs, _, workspace = prepared
     outside = tmp_path / 'outside.txt'
@@ -180,6 +188,7 @@ def test_append_only_sql_and_bounded_listing(prepared):
             O.list_skill_runs(limit=limit)
 
 
+@requires_secure_files
 def test_success_retry_does_not_reread_deleted_artifact(prepared):
     kwargs, _, workspace = prepared
     run_id = O.begin_skill(**kwargs)['run_id']
@@ -199,6 +208,7 @@ def test_idempotent_begin_survives_missing_workspace(prepared):
     assert O.begin_skill(**kwargs) == first
 
 
+@requires_secure_files
 def test_nested_symlink_and_hardlink_artifacts_rejected(prepared, tmp_path):
     kwargs, _, workspace = prepared
     outside = tmp_path / 'outside'
@@ -215,6 +225,7 @@ def test_nested_symlink_and_hardlink_artifacts_rejected(prepared, tmp_path):
     assert len(O.read_skill_run(run_id)['events']) == 3
 
 
+@requires_secure_files
 def test_oversized_combined_evidence_rolls_back(prepared):
     kwargs, _, workspace = prepared
     paths = []
@@ -254,6 +265,7 @@ def test_record_request_ids_are_scoped_per_run_and_operation(prepared):
     assert apply(third, 'apply-1')['stage'] == 'applied'
 
 
+@requires_secure_files
 def test_replaced_workspace_rejected_but_abandon_without_evidence_allowed(prepared):
     kwargs, _, workspace = prepared
     begun = O.begin_skill(**kwargs)

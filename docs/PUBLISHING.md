@@ -8,14 +8,15 @@ A GitHub Actions workflow (`.github/workflows/release.yml`) publishes to PyPI on
 with **no API token stored anywhere** (uses OIDC). One-time setup:
 1. Create the project on PyPI (first manual upload below, or a pending publisher).
 2. PyPI → **Publishing** → add a **GitHub** publisher: repo `pbathuri/cartograph`,
-   workflow `release.yml`, **Environment name: leave BLANK** (the workflow declares no environment, so
-   they must match — a blank-vs-set mismatch causes a `403 OIDC token not valid for project`).
+   workflow `release.yml`, **Environment name: `pypi`**, matching the release workflow. A blank-vs-set mismatch causes
+   a `403 OIDC token not valid for project`.
 3. Then forever after:
    ```bash
    # bump version in pyproject.toml + cartograph/__init__.py, commit, then:
-   git tag v0.2.0 && git push --tags
+   git tag v2.1.0 && git push origin v2.1.0
    ```
-   The workflow builds, `twine check`s, and publishes. Done.
+   The tag workflow first runs the Linux/macOS/Windows CI matrix, then builds, checks and publishes.
+   Confirm branch CI and review the exact commit before pushing its release tag.
 
 ---
 
@@ -56,7 +57,7 @@ carto init && carto ingest ~/code && carto viz
 
 ## Releasing a new version
 1. Bump `version` in `pyproject.toml`.
-2. Tag it: `git tag v0.1.1 && git push --tags`.
+2. Match `cartograph/__init__.py` and `server.json`, verify CI, then push only the intended tag.
 3. Rebuild + upload (steps 1 + 3).
 
 ## Reference packs (graph downloads)

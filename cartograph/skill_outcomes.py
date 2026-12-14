@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import skill_catalog
 from .config import home
+from .platform_support import require_secure_file_ops
 
 
 def outcomes_path() -> Path:
@@ -180,6 +181,7 @@ def _evidence(workspace, paths, workspace_identity):
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts or not relative.parts:
             raise ValueError("Evidence paths must be relative within the workspace")
+        require_secure_file_ops("Artifact evidence observation")
         descriptors = []
         try:
             # Pin each directory descriptor, rejecting symlinks on every component.

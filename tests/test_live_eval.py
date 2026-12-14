@@ -5,6 +5,8 @@ import pytest
 from cartograph import live_eval as live
 from cartograph.storage import Store
 
+pytestmark = pytest.mark.skipif(not live.platform_supported(), reason="Live bridge requires POSIX descriptor-pinned file access and flock")
+
 
 @pytest.fixture
 def run(tmp_path):

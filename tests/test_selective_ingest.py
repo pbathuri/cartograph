@@ -6,6 +6,9 @@ import pytest
 from cartograph import selective_ingest as S
 from cartograph.documents import Section
 from cartograph.storage import Store
+from cartograph.platform_support import supports_secure_file_ops
+
+pytestmark = pytest.mark.skipif(not supports_secure_file_ops(), reason="Selective intake requires POSIX descriptor-pinned file access")
 
 
 @pytest.fixture

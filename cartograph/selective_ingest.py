@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import ingest
 from .storage import Store
+from .platform_support import require_secure_file_ops
 
 MAX_TOTAL_BYTES = 20 * 1024 * 1024
 MAX_CHARS = 2_000_000
@@ -145,6 +146,7 @@ def ingest_selected(store, *, project, root, paths, apply=False, max_file_bytes=
     Existing file hashes must match; changed files reject the entire batch.
     A dry run opens the graph read-only and creates no temporary files.
     """
+    require_secure_file_ops('Selective intake')
     if not isinstance(project, str) or not project.strip() or project != project.strip() or len(project) > 256 or '\x00' in project:
         raise ValueError('project must be an explicit nonempty name of at most 256 characters')
     if project.startswith(('SP Laptop |', 'SP Laptop Recovery |')):

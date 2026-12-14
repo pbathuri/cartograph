@@ -16,7 +16,7 @@ CONTRACT_VERSION = 1
 REQUIRED_TOOLS = ("connection_status", "graph_schema", "project_connections", "entity_evidence", "expand_source_snapshot",
                   "expand_evidence", "task_context", "skill_search", "skill_read", "skill_catalog_status",
                   "lineage_query", "lineage_evidence", "skill_run", "skill_runs",
-                  "handoff_read", "handoff_resume", "alias_resolve", "alias_list", "skill_assessments", "task_read", "task_runs", "workflow_health")
+                  "handoff_read", "handoff_resume", "alias_resolve", "alias_list", "skill_assessments", "task_read", "task_runs", "workflow_health", "skill_effectiveness")
 
 
 def source_fingerprint() -> str:
@@ -31,6 +31,7 @@ def source_fingerprint() -> str:
 
 def connection_status(tools: list[dict], startup_build: str) -> dict:
     from . import __version__
+    from .platform_support import supports_secure_file_ops
     current = source_fingerprint()
     return {"contract_version": CONTRACT_VERSION, "package_version": __version__,
             "startup_source_fingerprint": startup_build, "installed_source_fingerprint": current,
@@ -39,7 +40,8 @@ def connection_status(tools: list[dict], startup_build: str) -> dict:
             "tool_names": [tool["name"] for tool in tools],
             "task_receipt_version": 1, "graph_schema_version": 1, "source_snapshot_version": 1, "lineage_version": 1,
             "skill_relevance_version": 1, "skill_outcomes_version": 1,
-            "handoff_version": 1, "alias_version": 1, "skill_assessment_version": 1, "task_logging_version": 1, "workflow_health_version": 1,
+            "handoff_version": 1, "alias_version": 1, "skill_assessment_version": 1, "task_logging_version": 1, "workflow_health_version": 1, "skill_effectiveness_version": 1,
+            "secure_file_operations_supported": supports_secure_file_ops(),
             "graph_access": "none", "scope": "this_server_process",
             "next_action": "Validate actual task_context completeness before relying on results; "
                            "reconnect only Cartograph if this process is stale."}

@@ -1,5 +1,11 @@
 # End-to-end live-agent evaluation
 
+The descriptor-pinned live bridge requires Linux/macOS POSIX file operations and
+`flock`. On unsupported hosts (including Windows), preparation and actor operations
+fail before fixture or artifact writes; there is no pathname-based fallback. Core
+Cartograph imports, MCP retrieval and offline grading helpers remain available.
+`cartograph.live_eval.platform_supported()` reports whether the bridge can run.
+
 ```sh
 carto live-eval prepare /existing/output/directory > manifest.json
 carto live-eval grade manifest.json > grade.json

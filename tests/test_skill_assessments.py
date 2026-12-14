@@ -3,10 +3,15 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from cartograph.platform_support import supports_secure_file_ops
+
 
 from cartograph import skill_assessments as A
 from cartograph import skill_catalog as C
 from cartograph import skill_outcomes as O
+
+
+requires_secure_files = pytest.mark.skipif(not supports_secure_file_ops(), reason="Artifact hashing requires POSIX descriptor-pinned file access")
 
 
 @pytest.fixture
@@ -39,6 +44,7 @@ def arguments(run, **kwargs):
                 evidence=['review.txt'], request_id='assessment') | kwargs
 
 
+@requires_secure_files
 def test_separate_pinned_report_preserves_original_stores(prepared):
     run, workspace = prepared
     original = finish(run)
@@ -64,6 +70,7 @@ def test_separate_pinned_report_preserves_original_stores(prepared):
 
 
 @pytest.mark.parametrize('change', ['modified', 'missing', 'symlink', 'hardlink'])
+@requires_secure_files
 def test_original_artifact_drift_fails_closed(prepared, change):
     run, workspace = prepared
     finish(run)
@@ -91,10 +98,11 @@ def test_terminal_and_no_original_evidence(prepared):
         A.assess_skill_run(**arguments(run))
     O.record_skill(run, stage='outcome', summary='Abandoned attempt', outcome='abandoned', request_id='abandon')
     with pytest.raises(ValueError, match='unchanged original'):
-        A.assess_skill_run(**arguments(run))
+        A.assess_skill_run(**arguments(run, evidence=[]))
     assert A.assess_skill_run(**arguments(run, verdict='inconclusive', evidence=[]))['verdict'] == 'inconclusive'
 
 
+@requires_secure_files
 def test_idempotence_and_append_only(prepared):
     run, workspace = prepared
     finish(run)
@@ -124,6 +132,7 @@ def test_idempotence_and_append_only(prepared):
     {'evidence': ['../result.txt']}, {'evidence': ['/etc/passwd']},
     {'evidence': ['review.txt'] * 6}, {'evidence': ['review.txt'] * 2},
 ])
+@requires_secure_files
 def test_input_bounds(prepared, override):
     run, _ = prepared
     finish(run)
@@ -131,6 +140,7 @@ def test_input_bounds(prepared, override):
         A.assess_skill_run(**arguments(run, **override))
 
 
+@requires_secure_files
 def test_workspace_inode_guard_even_without_evidence(prepared):
     run, workspace = prepared
     finish(run)
@@ -140,6 +150,7 @@ def test_workspace_inode_guard_even_without_evidence(prepared):
         A.assess_skill_run(**arguments(run, verdict='inconclusive', evidence=[]))
 
 
+@requires_secure_files
 def test_evidence_bound_and_symlink(prepared):
     run, workspace = prepared
     finish(run)
@@ -151,6 +162,7 @@ def test_evidence_bound_and_symlink(prepared):
         A.assess_skill_run(**arguments(run, evidence=['redirect']))
 
 
+@requires_secure_files
 def test_journal_alias_rejected(prepared):
     run, _ = prepared
     finish(run)
@@ -159,6 +171,7 @@ def test_journal_alias_rejected(prepared):
         A.assess_skill_run(**arguments(run))
 
 
+@requires_secure_files
 def test_concurrent_retries_record_once(prepared):
     run, _ = prepared
     finish(run)

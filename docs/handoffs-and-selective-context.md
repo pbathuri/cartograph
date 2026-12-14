@@ -46,6 +46,11 @@ verification or skill efficacy.
 
 ## Selective intake and indexing
 
+Selective file intake currently requires POSIX directory handles and no-follow
+opens (Linux/macOS). Unsupported hosts, including Windows, reject both preview
+and apply before reading selected files or writing the graph. This restriction
+does not apply to ordinary ingestion, querying or semantic indexing.
+
 `carto ingest-selected --project NAME --root DIRECTORY --file RELATIVE_PATH` is
 a bounded preview, not a crawl. Add `--apply` to append the selected text/code,
 notebook or PDF files. No raw trajectories, checkpoints, binary datasets or ZIP

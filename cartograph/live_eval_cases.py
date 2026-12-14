@@ -117,7 +117,8 @@ def _seed(root, case):
 
 def prepare_live_cases(parent: Path) -> dict:
     """Seed subprocess-isolated fixtures, register bridge roots and keep keys outside."""
-    from .live_eval import register_run
+    from .live_eval import register_run, require_platform
+    require_platform()  # Refuse unsupported hosts before creating any fixture.
     parent = parent.resolve(strict=True)
     manifest, private = {'suite_version': 1, 'cases': []}, {}
     for case, project in (('review', 'pagination-api'), ('lineage', 'active'), ('handoff', 'handoff-current')):

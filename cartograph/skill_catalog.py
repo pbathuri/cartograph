@@ -482,11 +482,16 @@ def search_skills(query: str, *, limit: int = 5, max_tokens: int = 1000) -> dict
         primary["name_conflict"] = len(names[primary["name"].lower()]) > 1
         primary["conflicting_version_count"] = len(names[primary["name"].lower()])
         skills.append(primary)
-    skills.sort(key=lambda item: (-item["score"], item["status"] != "current", item["name"], item["id"]))
+    from .skill_effectiveness import apply_evidence
+    utility_state = apply_evidence(query, skills)
+    skills.sort(key=lambda item: ("exact_name" not in item["reasons"], -item["score"],
+                                  item["status"] != "current", item["name"], item["id"]))
     out = {"available": catalog_path().is_file(), "skills": skills[:limit], "selection": "none",
            "activation": "manual", "truncated": len(skills) > limit,
            "algorithm_version": ALGORITHM_VERSION, "decision": "no_suitable_skill", "reasons": [],
            "token_estimator": "characters/4", "estimated_tokens": 0}
+    if utility_state not in ("no_evidence", "no_matching_evidence"):
+        out["utility_state"] = utility_state
     while True:
         out["decision"] = ("recommended" if out["skills"] else
                            "candidates_omitted" if skills else "no_suitable_skill")

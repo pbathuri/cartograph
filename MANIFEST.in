@@ -6,3 +6,4 @@ recursive-include examples *
 global-exclude __pycache__/* *.pyc
 prune .venv
 prune **/.demo_home
+recursive-include skills *.md *.yaml

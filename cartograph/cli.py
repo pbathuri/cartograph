@@ -291,6 +291,34 @@ skills_app = typer.Typer(help="Versioned skill catalog; separate from the graph.
 app.add_typer(skills_app, name="skills")
 
 
+@skills_app.command("benchmark-prepare")
+def skills_benchmark_prepare(root: Path = typer.Argument(..., exists=True, file_okay=False),
+                             workflow_skill_id: str = typer.Option(..., "--workflow-skill-id"),
+                             workflow_version: str = typer.Option(..., "--workflow-version"),
+                             testing_skill_id: str = typer.Option(..., "--testing-skill-id"),
+                             testing_version: str = typer.Option(..., "--testing-version")):
+    """Prepare fixed paired replay inputs in an empty directory; never runs actors."""
+    from .skill_effectiveness import prepare_benchmark
+    _query_json(prepare_benchmark, root=str(root), workflow_skill_id=workflow_skill_id,
+                workflow_version=workflow_version, testing_skill_id=testing_skill_id,
+                testing_version=testing_version)
+
+
+@skills_app.command("evaluate")
+def skills_evaluate(root: Path = typer.Argument(..., exists=True, file_okay=False),
+                    request_id: str = typer.Option(..., "--request-id")):
+    """Regrade a fixed paired workflow suite and save immutable utility evidence."""
+    from .skill_effectiveness import record_suite
+    _query_json(record_suite, root=str(root), request_id=request_id)
+
+
+@skills_app.command("effectiveness")
+def skills_effectiveness():
+    """Read utility evidence summaries; recommendations revalidate artifacts."""
+    from .skill_effectiveness import effectiveness_status
+    _query_json(effectiveness_status)
+
+
 @skills_app.command("sync")
 def skills_sync(root: list[str] = typer.Option(None, "--root", help="Skill roots, repeatable; defaults to user roots.")):
     """Save current skill metadata and immutable instruction versions in a separate catalog."""
