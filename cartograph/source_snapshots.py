@@ -12,7 +12,7 @@ from contextlib import closing
 
 from .documents import text_section
 from .ingest import TEXT_EXT, TEXT_NAMES, chunk_sections
-from .source_freshness import _identity
+from .source_freshness import _identity, _same_file_binding
 from .storage import Store
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -93,13 +93,14 @@ def _read(path, root, maximum):
         raise ValueError('size_limit')
     fd = os.open(source, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
     with os.fdopen(fd, 'rb') as f:
-        if _identity(os.fstat(f.fileno())) != _identity(before):
+        opened = os.fstat(f.fileno())
+        if not _same_file_binding(before, opened):
             raise ValueError('source_changed_during_read')
         raw = f.read(maximum)
         if len(raw) != before.st_size:
             raise ValueError('source_changed_during_read')
         after = os.fstat(f.fileno())
-    if (_identity(after) != _identity(before) or _identity(source.stat()) != _identity(before)
+    if (_identity(after) != _identity(opened) or _identity(source.stat()) != _identity(before)
             or original.resolve(strict=True) != source):
         raise ValueError('source_changed_during_read')
     if b'\x00' in raw:

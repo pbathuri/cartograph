@@ -34,7 +34,7 @@ jobs:
       - name: Observe Windows file identity APIs
         if: runner.os == 'Windows'
         run: >-
-          python -c "import os,tempfile,json; f=tempfile.NamedTemporaryFile(delete=False); f.write(b'first'); f.close(); p=f.name; open(p,'wb').write(b'changed'); fd=os.open(p,os.O_RDONLY); keys=['st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns','st_birthtime_ns']; print(json.dumps({'path':{k:getattr(os.stat(p),k,None) for k in keys},'handle':{k:getattr(os.fstat(fd),k,None) for k in keys}})); os.close(fd); os.unlink(p)"
+          python -c "import os,tempfile,json,time; f=tempfile.NamedTemporaryFile(delete=False); f.write(b'first'); f.close(); p=f.name; time.sleep(0.1); open(p,'wb').write(b'changed'); fd=os.open(p,os.O_RDONLY); keys=['st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns','st_birthtime_ns']; print(json.dumps({'path':{k:getattr(os.stat(p),k,None) for k in keys},'handle':{k:getattr(os.fstat(fd),k,None) for k in keys}})); os.close(fd); os.unlink(p)"
       - name: Tests (no sentence-transformers; semantic-only tests skip automatically)
         run: python -m pytest tests -q
       - name: Package builds + checks

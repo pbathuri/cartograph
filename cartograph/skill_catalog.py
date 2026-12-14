@@ -20,6 +20,7 @@ from pathlib import Path
 import yaml
 
 from .config import home
+from .source_freshness import _identity, _same_file_binding
 from .platform_support import process_may_be_alive
 from .skill_relevance import ALGORITHM_VERSION, rank_metadata
 
@@ -52,9 +53,8 @@ def _read_regular(path: Path) -> bytes:
             raise ValueError("Skill is not a regular file")
         raw = stream.read(MAX_SKILL_BYTES + 1)
         after = os.fstat(stream.fileno())
-    def identity(info):
-        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-    if len(raw) > MAX_SKILL_BYTES or identity(before) != identity(opened) or identity(opened) != identity(after):
+    if (len(raw) > MAX_SKILL_BYTES or not _same_file_binding(before, opened)
+            or _identity(opened) != _identity(after) or _identity(path.stat()) != _identity(before)):
         raise ValueError("Skill exceeded its size bound or changed during observation")
     return raw
 

@@ -16,7 +16,7 @@ import stat
 import subprocess
 
 from .source_snapshots import MAX_BYTES, _read, _revision, _ro
-from .source_freshness import _identity
+from .source_freshness import _identity, _same_file_binding
 from .storage import Store
 
 MAX_MANIFEST_BYTES = 8 * 1024 * 1024
@@ -160,11 +160,12 @@ def _capture(info, *, required, max_bytes=MAX_BYTES):
         raise ValueError('target_size_limit')
     fd = os.open(resolved, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
     with os.fdopen(fd, 'rb') as handle:
-        if _identity(os.fstat(handle.fileno())) != _identity(before):
+        opened = os.fstat(handle.fileno())
+        if not _same_file_binding(before, opened):
             raise ValueError('target_changed_during_read')
         raw = handle.read(max_bytes)
         after = os.fstat(handle.fileno())
-    if (len(raw) != before.st_size or _identity(after) != _identity(before)
+    if (len(raw) != before.st_size or _identity(after) != _identity(opened)
             or _identity(resolved.stat()) != _identity(before)
             or _resolve(resource_root, info['path']) != resolved):
         raise ValueError('target_changed_during_read')

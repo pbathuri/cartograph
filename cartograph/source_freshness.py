@@ -16,8 +16,32 @@ _BLOCK_BYTES = 1024 * 1024
 _SHA1 = re.compile(r"[0-9a-fA-F]{40}\Z")
 
 
+_WINDOWS_STAT_BINDING = os.name == "nt"
+
+
 def _identity(info: os.stat_result) -> tuple:
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _same_file_binding(path_info: os.stat_result, fd_info: os.stat_result) -> bool:
+    """Bind a path observation to an open file without mixing Windows ctime APIs.
+
+    Windows stat(path) can report creation time as ctime while fstat(fd) reports
+    change time (CPython issue157671). Retain IDs, size, mtime and shared birthtime
+    across APIs; callers must also compare full path/path and fd/fd observations
+    before/after reading so metadata changes are still rejected.
+    """
+    if not _WINDOWS_STAT_BINDING:
+        return _identity(path_info) == _identity(fd_info)
+    if _identity(path_info)[:4] != _identity(fd_info)[:4]:
+        return False
+    birth_path = getattr(path_info, "st_birthtime_ns", None)
+    birth_fd = getattr(fd_info, "st_birthtime_ns", None)
+    if birth_path is not None and birth_fd is not None:
+        return birth_path == birth_fd
+    # Older Windows runtimes expose creation time consistently as ctime but do
+    # not expose birthtime. Without a shared birthtime, retain the exact check.
+    return path_info.st_ctime_ns == fd_info.st_ctime_ns
 
 
 def check_source(file_path: str, stored_hash: str | None,
@@ -71,7 +95,7 @@ def check_source(file_path: str, stored_hash: str | None,
         fd = os.open(source, flags)
         with os.fdopen(fd, "rb") as stream:
             opened = os.fstat(stream.fileno())
-            if not stat.S_ISREG(opened.st_mode) or _identity(opened) != _identity(before):
+            if not stat.S_ISREG(opened.st_mode) or not _same_file_binding(before, opened):
                 return finish("unverified", "source_changed_during_check")
             digest, read_bytes = hashlib.sha1(), 0
             while block := stream.read(min(_BLOCK_BYTES, max_bytes - read_bytes + 1)):
@@ -80,7 +104,7 @@ def check_source(file_path: str, stored_hash: str | None,
                     return finish("unverified", "size_limit")
                 digest.update(block)
             after = os.fstat(stream.fileno())
-        if _identity(after) != _identity(before) or _identity(source.stat()) != _identity(before):
+        if _identity(after) != _identity(opened) or _identity(source.stat()) != _identity(before):
             return finish("unverified", "source_changed_during_check")
     except (OSError, ValueError):
         return finish("unavailable", "source_unavailable")

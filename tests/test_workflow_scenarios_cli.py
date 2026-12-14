@@ -1,6 +1,6 @@
 import json
+import re
 
-from click import unstyle
 from typer.testing import CliRunner
 
 from cartograph.cli import app
@@ -18,7 +18,8 @@ def test_broader_cli_reports_repeated_cases():
 def test_core_repeat_argument_is_not_silently_ignored():
     result = CliRunner().invoke(app, ['agent-eval', '--suite', 'core', '--repeats', '2'])
     assert result.exit_code == 2
-    assert '--repeats applies' in unstyle(result.output)
+    plain = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', result.output)
+    assert '--repeats applies' in plain
 
 
 def test_failed_scenario_exits_nonzero(monkeypatch):
