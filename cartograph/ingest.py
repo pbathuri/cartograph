@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -67,6 +68,9 @@ class IngestStats:
     facts: int = 0                # entity facts (re)extracted from changed files
     links: int = 0                # project links from shared entities after this run
     files_pruned: int = 0         # stored files gone from disk or no longer part of their project
+    unicode_escapes: int = 0      # invalid Unicode code units retained as visible escape sequences
+    empty_extractions: int = 0
+    source_changes: int = 0
     fields: dict[str, int] = field(default_factory=dict)
 
 
@@ -114,10 +118,46 @@ def chunk_text(text: str, target: int = 1200, overlap: int = 150) -> list[str]:
     return [text[a:b] for a, b in chunk_spans(text, target, overlap)]
 
 
-def chunk_sections(sections: list[Section], target: int = 1200, overlap: int = 150) -> list[tuple[str, str]]:
+_SURROGATES = re.compile(r"[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]")
+
+
+def normalize_unicode(text: str) -> tuple[str, int]:
+    """Combine valid surrogate pairs and retain orphan code units as visible \\uXXXX escapes."""
+    escapes = 0
+
+    def replace(match: re.Match) -> str:
+        nonlocal escapes
+        value = match.group()
+        if len(value) == 2:
+            return chr(0x10000 + ((ord(value[0]) - 0xD800) << 10) + ord(value[1]) - 0xDC00)
+        escapes += 1
+        return f"\\u{ord(value):04x}"
+
+    result = _SURROGATES.sub(replace, text)
+    return result, escapes
+
+
+def chunk_sections(sections: list[Section], target: int = 1200, overlap: int = 150,
+                   *, stats: IngestStats | None = None) -> list[tuple[str, str]]:
     """(chunk text, locator) for every chunk of every section; chunks never straddle sections."""
     out: list[tuple[str, str]] = []
     for sec in sections:
+        normalized, count = normalize_unicode(sec.text)
+        locator, locator_count = normalize_unicode(sec.locator)
+        unit, unit_count = normalize_unicode(sec.unit)
+        if stats is not None:
+            stats.unicode_escapes += count + locator_count + unit_count
+        if normalized != sec.text:
+            # Offset changes only happen at surrogate matches; avoid repeatedly normalizing
+            # every line prefix (quadratic for large source files).
+            ends, deltas = [], [0]
+            for match in _SURROGATES.finditer(sec.text):
+                ends.append(match.end())
+                deltas.append(deltas[-1] + (5 if len(match.group()) == 1 else -1))
+            starts = [offset + deltas[bisect_right(ends, offset)] for offset in sec.starts]
+        else:
+            starts = sec.starts
+        sec = Section(normalized, locator, unit, starts)
         for a, b in chunk_spans(sec.text, target, overlap):
             out.append((sec.text[a:b], documents.span_locator(sec, a, b)))
     return out
@@ -308,6 +348,9 @@ def ingest_path(root: str | Path, store: Store, cfg: Config, *, progress=None, p
             elif p.suffix.lower() == ".pdf":
                 st.docs_unsupported += 1
         old = store.project_id_at(project_name(root, proj), str(proj))
+        if old is not None and old in store.protected_project_ids():
+            # An imported snapshot is not a live mirror of any local directory.
+            continue
         if old is not None:
             st.files_pruned += store.prune_files(old, {str(p) for p in files})
         if not files:
@@ -344,21 +387,46 @@ def ingest_path(root: str | Path, store: Store, cfg: Config, *, progress=None, p
                     st.files_skipped += 1
                     continue
                 prev = store.file_state(pid, str(p))
-                if prev and prev.get("size") == fst.st_size and prev.get("mtime") == fst.st_mtime:
+                with store.cursor() as c:
+                    has_chunks = prev and c.execute("SELECT 1 FROM chunks WHERE file_id=? LIMIT 1",
+                                                    (prev["id"],)).fetchone() is not None
+                if has_chunks and prev.get("size") == fst.st_size and prev.get("mtime") == fst.st_mtime:
                     st.files_skipped += 1                 # same size + mtime: unchanged, don't even read it
                     continue
                 digest = _hash(p)
             except OSError:
                 st.files_skipped += 1
                 continue
-            fid = store.upsert_file(pid, str(p), p.suffix.lower(), digest, size=fst.st_size, mtime=fst.st_mtime)
+            pairs = chunk_sections(_sections(p, ocr=cfg.ocr), stats=st)
+            if not pairs:
+                st.files_skipped += 1
+                st.empty_extractions += 1
+                if progress:
+                    progress(f"empty extraction retained for retry: {p}")
+                continue
+            try:
+                after = p.stat()
+                def fingerprint(stat):
+                    return stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino
+
+                stable = fingerprint(fst) == fingerprint(after)
+                stable = stable and _hash(p) == digest
+                stable = stable and fingerprint(p.stat()) == fingerprint(after)
+            except OSError:
+                stable = False
+            if not stable:
+                st.files_skipped += 1
+                st.source_changes += 1
+                if progress:
+                    progress(f"source changed during extraction; retained for retry: {p}")
+                continue
+            fid = store.replace_file_content(pid, str(p), p.suffix.lower(), digest,
+                                             [t for t, _ in pairs], [loc for _, loc in pairs],
+                                             size=fst.st_size, mtime=fst.st_mtime)
             if fid is None:
                 st.files_skipped += 1
                 continue
-            pairs = chunk_sections(_sections(p, ocr=cfg.ocr))
-            if pairs:
-                store.add_chunks(fid, [t for t, _ in pairs], locators=[loc for _, loc in pairs])
-                st.chunks += len(pairs)
+            st.chunks += len(pairs)
             if local is None:
                 local = entities.local_names(str(f) for f in files)
             with store.cursor() as c:
@@ -384,6 +452,8 @@ def _link_shared_fields(store: Store) -> None:
     without expensive cross-doc similarity; users can train richer links later (carto train)."""
     with store.cursor() as c:
         rows = [dict(r) for r in c.execute("SELECT id, field FROM projects WHERE field != 'general'").fetchall()]
+    protected = store.protected_project_ids()
+    rows = [row for row in rows if row['id'] not in protected]
     by_field: dict[str, list[int]] = {}
     for r in rows:
         by_field.setdefault(r["field"], []).append(r["id"])

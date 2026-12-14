@@ -171,7 +171,18 @@ def build_graph(store: Store, cfg: Config, *, autolog_db: Path | None = None, no
         progress(f"co-activity edges from {len(acts)} AutoLog summaries")
 
     with store.cursor() as c:
-        c.execute("DELETE FROM edges WHERE relation IN ('PROJECT_SIMILAR','PROJECT_COACTIVE')")
+        c.execute("BEGIN IMMEDIATE")
+        protected = store.protected_project_ids()
+        # Imported edges are archived evidence, including similarity/activity
+        # relationships that happen to share the local recomputation vocabulary.
+        # Never delete or replace either endpoint of a protected relationship.
+        edges = {(a, b, relation): weight for (a, b, relation), weight in edges.items()
+                 if a not in protected and b not in protected}
+        guard = ""
+        if protected:
+            ids = ",".join(str(int(pid)) for pid in sorted(protected))
+            guard = f" AND src_id NOT IN ({ids}) AND dst_id NOT IN ({ids})"
+        c.execute("DELETE FROM edges WHERE relation IN ('PROJECT_SIMILAR','PROJECT_COACTIVE')" + guard)
         c.executemany("INSERT OR REPLACE INTO edges(src_id, relation, dst_id, metadata) VALUES(?,?,?,?)",
                       [(a, rel, b, json.dumps({"w": round(w, 4)})) for (a, b, rel), w in edges.items()])
     tot = sum(prior.values()) or 1.0

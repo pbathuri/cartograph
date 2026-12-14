@@ -31,6 +31,8 @@ def test_read_only_mode_hides_and_refuses_writes(monkeypatch):
     assert "record_use" not in names and "retrieve_context" in names
     r = _call("tools/call", {"name": "record_use", "arguments": {"helped": ["x"]}})
     assert r["error"]["code"] == -32602
+    for name in ("record_use", "remember", "supersede", "skill_begin", "skill_record"):
+        assert _call(name, {})["error"]["code"] == -32602
 
 
 def test_tool_failure_is_an_iserror_result():

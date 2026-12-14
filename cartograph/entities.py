@@ -275,8 +275,12 @@ def backfill(store: Store, progress=None, every: int = 200_000) -> dict:
     extractors). Streams the chunks table once; facts no longer found are dropped, the rest keep their
     first_seen."""
     ensure_schema(store)
+    protected = store.protected_project_ids()
+    eligible = "1"
+    if protected:
+        eligible = "project_id NOT IN (" + ",".join(str(int(pid)) for pid in sorted(protected)) + ")"
     with store.cursor() as c:
-        paths = {r[0]: (r[1], r[2]) for r in c.execute("SELECT id, path, project_id FROM files")}
+        paths = {r[0]: (r[1], r[2]) for r in c.execute("SELECT id, path, project_id FROM files WHERE " + eligible)}
     by_proj: dict = defaultdict(list)
     for p, pid in paths.values():
         by_proj[pid].append(p)
@@ -286,11 +290,12 @@ def backfill(store: Store, progress=None, every: int = 200_000) -> dict:
     seen = 0
     rows: dict = {}
     with store.cursor() as w:
-        w.execute("UPDATE mentions SET count = 0")
+        w.execute("UPDATE mentions SET count = 0 WHERE file_id IN (SELECT id FROM files WHERE " + eligible + ")")
     import sqlite3
     reader = sqlite3.connect(f"file:{store.path}?mode=ro", uri=True, timeout=30)
     try:
-        cur = reader.execute("SELECT id, file_id, chunk_text FROM chunks")
+        cur = reader.execute("SELECT id, file_id, chunk_text FROM chunks WHERE file_id IN "
+                             "(SELECT id FROM files WHERE " + eligible + ")")
         while True:
             batch = cur.fetchmany(5000)
             if not batch:
@@ -311,7 +316,7 @@ def backfill(store: Store, progress=None, every: int = 200_000) -> dict:
     with store.cursor() as w:
         if rows:
             _write(w, rows, cache, now)
-        w.execute("DELETE FROM mentions WHERE count = 0")
+        w.execute("DELETE FROM mentions WHERE count = 0 AND file_id IN (SELECT id FROM files WHERE " + eligible + ")")
         w.execute("DELETE FROM entities WHERE id NOT IN (SELECT DISTINCT entity_id FROM mentions)")
     links = link_projects(store)
     return {"chunks": seen, **counts(store), "links": links}
@@ -368,8 +373,15 @@ def link_projects(store: Store, per_project: int = 5, max_df: int = 40, min_scor
     for a, lst in best.items():
         for s, b in sorted(lst, reverse=True)[:per_project]:
             keep.add((min(a, b), max(a, b)))
+    protected = store.protected_project_ids()
+    keep = {(a, b) for a, b in keep if a not in protected and b not in protected}
+    # Imported relationships are archived provenance, not disposable local inference.
+    guard = ""
+    if protected:
+        ids = ",".join(str(int(pid)) for pid in sorted(protected))
+        guard = f" AND src_id NOT IN ({ids}) AND dst_id NOT IN ({ids})"
     with store.cursor() as c:
-        c.execute("DELETE FROM edges WHERE relation = ?", (RELATED,))
+        c.execute("DELETE FROM edges WHERE relation = ?" + guard, (RELATED,))
         c.executemany("INSERT OR REPLACE INTO edges(src_id, relation, dst_id, metadata) VALUES(?,?,?,?)",
                       [(a, RELATED, b, json.dumps({
                           "score": round(score[(a, b)], 3),
@@ -399,7 +411,8 @@ def project_entities(store: Store, project_id: int, kind: str | None = None, lim
     return [_fact_row(store, r) for r in rows]
 
 
-def find(store: Store, query: str, kind: str | None = None, limit: int = 20) -> list[dict]:
+def find(store: Store, query: str, kind: str | None = None, limit: int = 20,
+         project_id: int | None = None) -> list[dict]:
     """Which projects mention an entity (`pydantic`, `1706.03762`, `meta-llama/llama-3`) — with evidence."""
     if not ensure_schema(store):
         return []
@@ -409,8 +422,9 @@ def find(store: Store, query: str, kind: str | None = None, limit: int = 20) -> 
          "group_concat(DISTINCT m.extractor) ex FROM entities e JOIN mentions m ON m.entity_id = e.id "
          "JOIN files f ON f.id = m.file_id LEFT JOIN projects p ON p.id = f.project_id WHERE e.name LIKE ?"
          + (" AND e.kind = ?" if kind else "") +
+         (" AND f.project_id = ?" if project_id is not None else "") +
          " GROUP BY e.id, m.relation, p.id ORDER BY files DESC, n DESC LIMIT ?")
-    args = [like] + ([kind] if kind else []) + [limit]
+    args = [like] + ([kind] if kind else []) + ([project_id] if project_id is not None else []) + [limit]
     with store.cursor() as c:
         rows = c.execute(q, args).fetchall()
     return [_fact_row(store, r) for r in rows]

@@ -48,7 +48,8 @@ memory of what you decided.
   files across many projects, searched with citations, and shared by every client. Use both.
 - **grep** can't read PDFs, Word or slides, doesn't rank, and has no budget. Across hundreds of thousands
   of files an agent spends its context just finding one thing. `retrieve_context` returns ranked, cited
-  passages under a hard `max_tokens` cap. On a 5-million-chunk library a hybrid query takes 0.18 s
+  passages under an estimated evidence-payload budget. `task_context` budgets the complete JSON packet.
+  On a 5-million-chunk library a hybrid query takes 0.18 s
   (median); ripgrep over the same folders takes 14.6 s and matches a median of 50,000 files.
 - **Do I need a GPU, an API key or Docker?** No. Keyword search works the moment `carto ingest`
   finishes. Semantic search is optional and runs locally.
@@ -80,6 +81,224 @@ pip install "cartograph__v1[semantic]" && carto index     # resumable; searchabl
 Then ask your agent anything about your work. It calls `retrieve_context` and gets passages with
 citations, the relevant graph facts and your memories, under the token budget you set.
 
+### Imported and archived project retention
+
+Imported snapshots can be registered with `Store.protect_project(project_id, origin)`. The additive
+`project_retention` table records their origin. Legacy `SP Laptop |` and `SP Laptop Recovery |`
+projects are also protected before registration. Filesystem pruning, local re-ingestion, entity
+backfill, and automatic relationship rebuilding leave protected snapshots intact. Intentional
+deletion requires the explicit `delete_project(..., allow_protected=True)` override.
+
+Nightly maintenance refuses to proceed when SP import markers point to missing evidence or orphaned
+provenance. It checks protected inventories and relationships around ingestion and graph rebuilding;
+an ingestion/integrity failure stops the pipeline before index publication. Retention is distinct
+from semantic coverage: recovered chunks become full-text searchable immediately, while newly
+allocated chunk IDs require a subsequent incremental embedding run.
+
+### Versioned skill catalog
+
+```bash
+carto skills sync
+carto skills search "review Python code and regression tests"
+carto skills status
+```
+
+`sync` scans the user skill roots (`~/.agents/skills` and `~/.codex/skills`) or explicit repeatable
+`--root` paths. It saves metadata and immutable versions in `~/.cartograph/skills/catalog.json`,
+separately from the knowledge graph and semantic index. It never executes scripts, activates skills,
+or changes existing skill files. No graph ingestion or reindexing is needed for this catalog.
+
+Search returns candidate metadata and exact SHA-256 instruction versions. Use
+`carto skills read SKILL_ID --version CONTENT_HASH` with values returned by search to inspect a
+specific saved version. Earlier instructions remain available after updates or source removal.
+Declared versions are metadata; the content hash identifies the exact `SKILL.md` bytes. Referenced
+resources are not included in that hash, so check those resources when activating a skill.
+
+Identical instruction copies are grouped with aliases. Same-name, different-content sources remain
+explicit candidates; the catalog does not silently choose a precedence winner. A candidate's tool
+declarations are informational and cannot grant execution permissions. Search and read are available
+as read-only MCP tools `skill_search`, `skill_read`, and `skill_catalog_status`, even without a graph.
+Task packets include a small budgeted set of candidate metadata when a saved catalog exists; full
+instructions must be read before a host chooses to apply them. Search is lexical metadata retrieval,
+not a learned router or evidence of improved agent success.
+
+### Handoffs, aliases and selective computation context
+
+`carto handoff create/read/resume` preserves selected evidence and exact skills and
+detects stale context before another agent resumes. Reversible aliases preserve original
+graph IDs; reviewer assessments stay separate from agent-reported outcomes. Explicit
+`ingest-selected` and project-scoped indexing avoid whole-drive ingestion and preserve
+existing records. See [the workflow and safety boundaries](docs/handoffs-and-selective-context.md).
+
+### Choosing and tracking skills
+
+Skill discovery now returns applicability reasons and can explicitly abstain. For tracked
+use, `skill_begin` pins and delivers exact current instructions; `skill_record` separately
+records actual application reports and outcomes. `skill_run`/`skill_runs` inspect the
+append-only journal. Artifact hashes are observations, not verified task success; outcomes
+do not train ranking automatically. Read-only MCP connections refuse journal writes.
+See [the lifecycle and safeguards](docs/skill-outcomes.md).
+
+### Querying cross-project lineage
+
+`carto lineage-import manifest.json` previews explicit source-backed producers,
+schema consumers and test-symbol associations; `--apply` publishes immutable revisions
+in a separate sidecar. `carto query lineage PROJECT` and native `lineage_query` page
+scoped declarations; `lineage_evidence` expands their retained source excerpts and hashes.
+Declarations never imply executed production, schema compatibility or passing tests.
+See [manifest format and preservation rules](docs/provenance-lineage.md).
+
+### Repairing source context
+
+Nightly extraction now retains malformed Unicode code units as visible `\\uXXXX`
+escapes and reports their count. File/chunk replacement is transactional; prior
+file, chunk and mention records are retained in `file_content_history`. Failed or
+empty extraction leaves prior content intact and remains retriable. This does not
+claim that damaged PDF text has been semantically reconstructed; original files
+remain unchanged.
+
+```bash
+carto repair-sources --project cartograph          # inspect a bounded dry run
+carto repair-sources --project cartograph --apply  # save changed local source snapshots
+carto task-context "Review connection_status implementation and tests" --project cartograph
+```
+
+Repair only scans existing indexed text/code files in the selected local project.
+It writes immutable versions to `<graph filename>.sources.sqlite` beside the graph, retaining
+raw source bytes and citations. The graph, original chunk IDs, relationships and semantic
+vectors are unchanged. Imported/protected SP projects, unavailable originals, unsupported
+formats and paths outside the project are skipped, never pruned. Inspect the report for
+limits and skipped files; this is not whole-library ingestion or discovery of new files.
+
+`task_context` prefers repaired text only after checking its hash against the local source.
+Each item has `text_origin=source_snapshot`, a distinct snapshot ID, a separate revision,
+and an `expand_source_snapshot` handle. Old graph `expand_evidence` handles retain their
+original meaning. `carto query snapshot ID --project NAME` also reads historical snapshots.
+Latest captured does not automatically mean current; changed-again or unavailable files
+are not returned as current snapshots. A damaged sidecar falls back to historical graph
+evidence with an explicit warning.
+
+This repair updates the scoped task-context channel, not generic `retrieve_context`, entity
+extraction, new-file discovery or semantic vectors. Repaired text is retrieved lexically;
+`semantic_freshness=not_indexed` must not be interpreted as refreshed embeddings. Keep the
+sidecar with your graph backups to retain repair history. Reads never initiate repair.
+
+### Checking connections
+
+Before relying on an MCP session, call `connection_status`. Contract version 1 reports the
+server's startup source fingerprint, installed source fingerprint, and tool-schema fingerprint.
+`restart_required` means this process predates source changes: reconnect only Cartograph.
+Also inspect the actual task response: `completeness.receipt_version` must be 1, with
+`exhaustive: false`, omission/missing-type/truncation fields, and a `corpus_revision`.
+Missing receipts are degraded capability, not proof of complete evidence.
+
+```bash
+carto mcp-check --cwd /path/to/indexed/repo
+carto mcp-check --cwd /path/to/indexed/repo --packet saved-task-response.json
+carto agent-eval
+```
+
+`mcp-check` launches a fresh read-only installed server with a bounded timeout and exits 2
+on incompatibility or a failed probe. Without a project/cwd it checks capabilities only.
+It does **not** certify or restart an existing host connection. `--packet` additionally
+validates a raw task response saved from that host. Use scoped CLI task/query commands
+as a fallback until that host reconnects; never stop a rebuild to refresh MCP.
+
+`agent-eval` runs deterministic MCP stdio workflows against a disposable graph, checking
+pagination, scope, source freshness, evidence windows, completeness and preservation.
+It does not read the live graph or prove an LLM's judgment. See
+[the evaluation rubric](docs/agent-workflow-evaluation.md) for repeatable live-agent checks.
+
+### Schema-guided queries and evidence expansion
+
+Use `graph_schema` over MCP, or `carto query schema`, to see the conceptual types and supported
+relations. The first stage queries existing project discovery links and per-file entity evidence,
+including imported topic/person mentions. The lineage view separately describes explicitly
+published producer/consumer and symbol-test declarations; runtime verification remains unavailable.
+
+```bash
+carto query schema --view evidence
+carto query connections cartograph --relation PROJECT_SHARES_ENTITY --limit 3 --max-tokens 3000
+carto query entity package pypi/numpy --project cartograph --limit 3 --max-tokens 3000
+carto task-context "Review retrieval implementation and tests" --project cartograph --require implementation --require tests
+```
+
+`project_connections` and `entity_evidence` use fixed parameterized queries, exact names, allowlisted
+relations, and bounded pagination. Each response includes its scope, matched/returned counts, offset,
+and continuation cursor. Continue with the same query filters and `cursor` until `has_more=false`.
+The cursor is tied to the database/WAL file-stat revision; a changed query or database requires
+restarting pagination. `complete_within_query_scope` means all selected stored records fit in the
+response; it does not mean complete knowledge of the real world, current source bytes, or verified
+runtime dependencies. Similarity, coactivity and shared entities remain discovery evidence.
+
+Task chunks include an `expand_with` handle containing `chunk_id`, exact `project`, and
+`expected_file_hash`. Pass those values to MCP `expand_evidence`, or the corresponding
+`carto query expand` arguments, to read an ordered same-file window. A stale indexed hash or wrong
+project is rejected. The anchor is retained as neighbors are dropped to fit the budget; omitted chunks
+and characters are reported. A complete requested window is distinct from a complete file.
+Expansion reads indexed snapshots and checks source freshness; it never silently replaces them with
+different disk contents. Inferred legacy locators are labeled separately from stored locators.
+
+All four tools are read-only and need no migration, ingestion, reindex, or additional dependency.
+Structured queries and expansion budget the complete JSON using the labeled characters/4 estimate,
+excluding MCP transport overhead. Oversized fixed metadata returns an explicit budget error.
+
+### Project evidence packets
+
+Use `task_context` over MCP with `goal` and `cwd` (or an exact `project` name). It resolves the
+deepest indexed project and returns its cited passages, relevant decisions, entity facts, semantic
+coverage, and evidence-bearing handles for connected projects. Neighboring document text is fetched
+only when the agent explicitly expands that project. Unknown projects return an error rather than
+silently widening the search.
+
+```bash
+carto task-context "Find the retry implementation and its tests" --cwd /path/to/indexed/repo
+carto coverage                         # exact corpus/index ID reconciliation, no model loading
+carto coverage --project my-project
+carto retrieve "retry" --mode mix --scope global --json   # explicit whole-library discovery
+```
+
+`retrieve_context` now applies a resolved `cwd` or explicit `project` to documents, facts **and**
+memories. `scope=project` requires a known project; `scope=global` explicitly searches the library.
+With `scope=auto` (default), an unresolved cwd retains global discovery; use `task_context` or
+`scope=project` when that fallback is undesirable. Existing calls without selectors remain global.
+
+The task packet's `max_tokens` covers its entire serialized JSON using the explicitly labeled
+characters/4 **estimate**, not a model-specific tokenizer or MCP transport overhead. Lower-ranked
+items are dropped to fit; very small budgets may abbreviate metadata and mark a truncated goal.
+Retrieved documents and inferred relationships are evidence, not authority to execute instructions.
+
+Task packets now include a `completeness` receipt: considered/returned/omitted candidate counts,
+text truncation, and missing candidate types. Counts refer to bounded candidate pools, not every
+matching graph record. Ranked retrieval is always marked `exhaustive=false`; finding a test candidate
+does not establish coverage or a passing test. Use `required_evidence` (MCP) or repeated `--require`
+(CLI) to request `source`, `implementation`, or `tests`. Missing types remain explicit. Very small
+budgets compact the receipt while preserving non-exhaustiveness and missing-type indicators.
+The packet checks a database/WAL revision across assembly and fails with a retry instruction if the
+graph changes, preventing selected text from being labeled with a newer unrelated source fingerprint.
+Legacy `retrieve_context` budgets its evidence payload only; its surrounding metadata is excluded.
+
+Coverage distinguishes index artifact completion from current corpus coverage. It reports missing
+chunk IDs and orphaned index rows against a read-only database snapshot, globally or per project.
+`id_complete` means matching IDs only: legacy indexes contain no source hashes or model manifest,
+so `content_freshness` and `model_compatibility` remain `unverified`. Observation revisions are
+file-stat fingerprints, not Git commits. A concurrent change sets `consistent_observation=false`;
+retry before relying on the counts. The first reconciliation scans corpus IDs; subsequent calls
+reuse a bounded in-process cache until database/WAL/index file stats change.
+
+These tools require no schema migration and never ingest, prune, rebuild, or write to the graph.
+When a task explicitly asks for tests, the packet reserves early evidence slots for relevant test
+sources in the same project. This is lexical evidence selection, not a verified call graph or proof
+that a test covers a particular implementation. Test candidates are filtered before ranking.
+
+Each selected passage includes `source_freshness`: a bounded read-only comparison of the local
+file's SHA-1 against its indexed fingerprint. `current` describes matching file bytes at observation
+time; it does not verify the semantic vector or a legacy hash algorithm. Changed, missing, foreign,
+oversized, or unrecognized sources remain explicitly labeled. `text_origin=indexed_snapshot` keeps
+the provenance clear; read current files before editing stale passages or using their line numbers.
+After updating a running MCP server, reconnect the client to discover the new tools. For agents
+whose tool list is cached, `carto task-context` provides the same packet immediately.
+
 ## What you get
 
 | | |
@@ -88,7 +307,7 @@ citations, the relevant graph facts and your memories, under the token budget yo
 | **A graph with provenance** | Dependencies from manifests, imports, papers (DOI and arXiv), GitHub repos and Hugging Face models and datasets. Each fact has evidence (a citable chunk), confidence, the extractor that found it, and first and last seen dates. Projects are linked by what they share, weighted by rarity, and each link lists the shared entities. |
 | **Temporal memory** | `remember`, `recall`, `supersede` and `brief`. Nothing is overwritten: validity intervals keep the history. You get conflict hints when a new memory contradicts an old one, and staleness flags when anchored files change. Files on an unplugged drive show as *unavailable*, not deleted. |
 | **Automatic session capture** | `carto hooks install` for Claude Code, Cursor, Gemini CLI and Codex. Session start injects the project brief. Session end saves the goal, files touched and commands run. Saying `decision: …` or `rejected: …` in chat becomes a memory. |
-| **Hybrid retrieval with hard budgets** | Reciprocal-rank fusion of BM25 and embeddings. Modes: `mix`, `chunks`, `projects`, `graph`, `memory`. `max_tokens` is a guarantee, not a hint. |
+| **Hybrid retrieval with explicit budgets** | Reciprocal-rank fusion of BM25 and embeddings. Modes: `mix`, `chunks`, `projects`, `graph`, `memory`. Budgets use a characters/4 estimate: evidence payload for legacy retrieval, complete JSON for task packets and structured queries. |
 | **Scales to millions of chunks** | A pure-NumPy IVF-PQ index: 7 ms p50 at 6.5M chunks instead of 8–10 s brute force, with no FAISS and no OpenMP conflicts. Index builds resume after a crash, and you can search while they run. |
 | **Honest MCP** | Real JSON Schemas, `readOnlyHint` and `destructiveHint` annotations, `isError` results. `--read-only` hides every tool that writes. |
 | **The Atlas** | An offline, interactive map of your graph: headlamp exploration, cited search, project panels with evidence, and a memory timeline. |
@@ -115,6 +334,12 @@ Runs on macOS, Linux and Windows with Python 3.10+; CI tests all three operating
 
 | Tool | Writes? | What the agent gets |
 |---|---|---|
+| `graph_schema` | no | conceptual types, relation semantics, supported queries and explicit unavailable capabilities |
+| `project_connections` | no | exact scoped discovery links with counts and revision-bound pagination |
+| `entity_evidence` | no | exact canonical entity usage and per-file provenance, including imported mentions |
+| `expand_evidence` | no | same-file neighboring chunks with source checks and a completeness receipt |
+| `task_context` | no | project-scoped task evidence, decisions, coverage and connected-project handles under a complete JSON budget |
+| `coverage_report` | no | corpus/index ID reconciliation; content freshness remains explicitly unverified for legacy indexes |
 | `retrieve_context` | no | cited passages, or `mode: mix` for memories + facts + passages under `max_tokens` |
 | `brief` | no | session-start digest for the project at `cwd`: decisions, rejected approaches, todos, recent sessions |
 | `recall` | no | memories by query, project or kind; `history: true` includes superseded ones |

@@ -13,6 +13,11 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
     id INTEGER PRIMARY KEY, name TEXT UNIQUE, path TEXT, field TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS project_retention (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+    origin TEXT NOT NULL,
+    protected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY, project_id INTEGER, path TEXT, ext TEXT, hash TEXT,
     UNIQUE(project_id, path)
@@ -94,10 +99,12 @@ def _migrate(c: sqlite3.Connection) -> None:
 
 
 class Store:
-    def __init__(self, path: str | Path, read_only: bool = False) -> None:
+    def __init__(self, path: str | Path, read_only: bool = False, *, initialize: bool = True) -> None:
         self.path = Path(path)
         self.read_only = read_only
-        if not read_only:
+        if not initialize and not self.path.is_file():
+            raise FileNotFoundError("Existing graph required when initialization is disabled")
+        if not read_only and initialize:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.cursor() as c:
                 c.executescript(SCHEMA)
@@ -153,6 +160,60 @@ class Store:
                             (project_id, path, ext, hash_, size, mtime))
             return cur.lastrowid
 
+    def replace_file_content(self, project_id: int, path: str, ext: str, hash_: str,
+                             texts: list[str], locators: list[str] | None = None,
+                             size: int | None = None, mtime: float | None = None) -> int | None:
+        """Atomically publish extracted content, retaining previous evidence in append-only history.
+
+        Empty extraction is never a successful replacement. Existing public append/upsert APIs
+        remain available for callers that deliberately manage their own content lifecycle.
+        """
+        if not texts or not any(t.strip() for t in texts):
+            raise ValueError("Empty extraction must not replace stored content")
+        locs = locators if locators is not None else [None] * len(texts)
+        if len(locs) != len(texts):
+            raise ValueError("Each chunk must have a matching locator")
+        for value in [path, ext, hash_, *texts, *locs]:
+            if value is not None:
+                value.encode("utf-8")  # validate before opening a write transaction
+        with self.cursor() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if project_id in self._protected_projects(c):
+                raise ValueError("Protected imported project cannot be replaced by filesystem ingestion")
+            row = c.execute("SELECT * FROM files WHERE project_id=? AND path=?", (project_id, path)).fetchone()
+            old_chunks = [] if row is None else c.execute(
+                "SELECT * FROM chunks WHERE file_id=? ORDER BY ordinal", (row["id"],)).fetchall()
+            if row and row["hash"] == hash_ and old_chunks:
+                if size is not None and (row["size"] != size or row["mtime"] != mtime):
+                    c.execute("UPDATE files SET size=?,mtime=? WHERE id=?", (size, mtime, row["id"]))
+                return None
+            # Capture before deletion: SQLite otherwise reuses the highest deleted row IDs,
+            # accidentally associating existing semantic vectors with different text.
+            next_id = c.execute("SELECT COALESCE(MAX(id),0)+1 FROM chunks").fetchone()[0]
+            if row:
+                c.execute("CREATE TABLE IF NOT EXISTS file_content_history ("
+                          "id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, "
+                          "archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, payload TEXT NOT NULL)")
+                for operation in ("UPDATE", "DELETE"):
+                    c.execute(f"CREATE TRIGGER IF NOT EXISTS file_content_history_no_{operation.lower()} "
+                              f"BEFORE {operation} ON file_content_history BEGIN "
+                              "SELECT RAISE(ABORT,'file content history is append-only'); END")
+                mentions = c.execute("SELECT * FROM mentions WHERE file_id=?", (row["id"],)).fetchall()
+                payload = json.dumps({"file": dict(row), "chunks": [dict(r) for r in old_chunks],
+                                      "mentions": [dict(r) for r in mentions]}, ensure_ascii=True)
+                c.execute("INSERT INTO file_content_history(file_id,payload) VALUES(?,?)", (row["id"], payload))
+                fid = row["id"]
+                c.execute("DELETE FROM chunks WHERE file_id=?", (fid,))
+                # record_file reconciles mentions after publication, preserving first_seen for
+                # continuing facts. The snapshot retains their previous chunk evidence.
+                c.execute("UPDATE files SET ext=?,hash=?,size=?,mtime=? WHERE id=?", (ext, hash_, size, mtime, fid))
+            else:
+                fid = c.execute("INSERT INTO files(project_id,path,ext,hash,size,mtime) VALUES(?,?,?,?,?,?)",
+                                (project_id, path, ext, hash_, size, mtime)).lastrowid
+            c.executemany("INSERT INTO chunks(id,file_id,chunk_text,ordinal,locator) VALUES(?,?,?,?,?)",
+                          [(next_id + i, fid, t, i, loc or None) for i, (t, loc) in enumerate(zip(texts, locs))])
+            return fid
+
     def ensure_file(self, project_id: int, path: str, ext: str = "screen") -> int:
         """Get-or-create a file row WITHOUT touching its chunks (unlike upsert_file, which replaces on
         hash change). Used by the vision pipeline to append screen-activity chunks to a daily 'file'."""
@@ -177,10 +238,43 @@ class Store:
             row = c.execute("SELECT id FROM projects WHERE name=? AND path=?", (name, path)).fetchone()
         return row[0] if row else None
 
+    @staticmethod
+    def _protected_projects(connection: sqlite3.Connection) -> set[int]:
+        """Legacy imported names remain safe even before retention metadata is migrated."""
+        protected = {row[0] for row in connection.execute(
+            "SELECT id FROM projects WHERE name GLOB 'SP Laptop |*' OR name GLOB 'SP Laptop Recovery |*'")}
+        if connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_retention'").fetchone():
+            protected.update(row[0] for row in connection.execute(
+                "SELECT r.project_id FROM project_retention r JOIN projects p ON p.id=r.project_id"))
+        return protected
+
+    def protected_project_ids(self) -> set[int]:
+        """Read import protections without creating tables or migrating an older graph."""
+        with Store(self.path, read_only=True).cursor() as connection:
+            return self._protected_projects(connection)
+
+    def protect_project(self, project_id: int, origin: str) -> None:
+        """Keep imported/snapshot evidence out of filesystem pruning; registration is idempotent."""
+        if self.read_only:
+            raise sqlite3.OperationalError("Cannot register project retention on a read-only graph")
+        if not isinstance(origin, str) or not origin.strip():
+            raise ValueError("A nonempty import origin is required")
+        with self.cursor() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
+                raise ValueError("Cannot protect a project that does not exist")
+            connection.execute(
+                "INSERT INTO project_retention(project_id,origin) VALUES(?,?) "
+                "ON CONFLICT(project_id) DO UPDATE SET origin=excluded.origin", (project_id, origin.strip()))
+
     def prune_files(self, project_id: int, keep_paths: set[str]) -> int:
         """Delete a project's ingested files that are not in `keep_paths` (deleted from disk, now ignored,
         or now part of a sub-project), with their chunks and mentions. Screen-capture files are kept."""
         with self.cursor() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if project_id in self._protected_projects(c):
+                return 0
             rows = c.execute("SELECT id, path FROM files WHERE project_id=? AND ext != 'screen'",
                              (project_id,)).fetchall()
             stale = [r["id"] for r in rows if r["path"] not in keep_paths]
@@ -192,13 +286,18 @@ class Store:
                 c.execute(f"DELETE FROM files WHERE id IN ({ph})", ids)
         return len(stale)
 
-    def delete_project(self, project_id: int) -> None:
-        """Remove a project with its files, chunks (FTS rows follow via trigger) and edges."""
+    def delete_project(self, project_id: int, *, allow_protected: bool = False) -> None:
+        """Remove a project and its evidence. Imports require an explicit deletion override."""
         with self.cursor() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if allow_protected is not True and project_id in self._protected_projects(c):
+                raise ValueError("Protected imported project; explicit allow_protected=True is required to delete it")
             c.execute("DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE project_id=?)", (project_id,))
             c.execute("DELETE FROM mentions WHERE file_id IN (SELECT id FROM files WHERE project_id=?)", (project_id,))
             c.execute("DELETE FROM files WHERE project_id=?", (project_id,))
             c.execute("DELETE FROM edges WHERE src_id=? OR dst_id=?", (project_id, project_id))
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_retention'").fetchone():
+                c.execute("DELETE FROM project_retention WHERE project_id=?", (project_id,))
             c.execute("DELETE FROM projects WHERE id=?", (project_id,))
 
     @staticmethod
@@ -216,8 +315,9 @@ class Store:
         keep = {os.path.normcase(os.path.normpath(k)) for k in keep_paths}
         with self.cursor() as c:
             rows = c.execute("SELECT id, path FROM projects WHERE path IS NOT NULL AND path != ''").fetchall()
+        protected = self.protected_project_ids()
         stale = [r["id"] for r in rows if self._under(r["path"], root)
-                 and os.path.normcase(os.path.normpath(r["path"])) not in keep]
+                 and os.path.normcase(os.path.normpath(r["path"])) not in keep and r["id"] not in protected]
         for pid in stale:
             self.delete_project(pid)
         return len(stale)
@@ -228,9 +328,10 @@ class Store:
         keep_names = keep_names or set()
         with self.cursor() as c:
             rows = c.execute("SELECT id, name, path FROM projects").fetchall()
+        protected = self.protected_project_ids()
         stale = [r["id"] for r in rows
                  if r["name"] not in keep_names and r["path"]
-                 and not any(self._under(r["path"], root) for root in roots)]
+                 and not any(self._under(r["path"], root) for root in roots) and r["id"] not in protected]
         for pid in stale:
             self.delete_project(pid)
         return len(stale)
@@ -289,9 +390,12 @@ class Store:
                     "ORDER BY rank LIMIT ?) hit " + joins + "ORDER BY hit.score")
             params: list[Any] = [fts_query, limit]
         else:
-            base = (cols + "(SELECT rowid, rank AS score FROM chunks_fts WHERE chunks_fts MATCH ? AND rowid IN "
+            # Unary + prevents FTS5 from reopening MATCH once per scoped rowid.
+            # Rank only the filtered matches; ORDER BY rank would sort the global
+            # match set before applying the project filter on large imported graphs.
+            base = (cols + "(SELECT rowid, bm25(chunks_fts) AS score FROM chunks_fts WHERE chunks_fts MATCH ? AND +rowid IN "
                     "(SELECT c2.id FROM chunks c2 JOIN files f2 ON f2.id = c2.file_id WHERE f2.project_id = ?) "
-                    "ORDER BY rank LIMIT ?) hit " + joins + "ORDER BY hit.score")
+                    "ORDER BY score LIMIT ?) hit " + joins + "ORDER BY hit.score")
             params = [fts_query, project_id, limit]
         with self.cursor() as c:
             return [dict(r) for r in c.execute(base, params).fetchall()]

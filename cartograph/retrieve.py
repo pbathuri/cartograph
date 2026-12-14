@@ -143,18 +143,27 @@ def _chunks_by_id(store: Store, ids: list[int]) -> dict[int, dict]:
 NAMED_WEIGHT = 2.0          # RRF weight of the list searched inside a project the query names
 
 
-def retrieve(query: str, store: Store, cfg: Config, *, top_k: int = 10, rrf_k: int | None = None) -> RetrieveResult:
+def retrieve(query: str, store: Store, cfg: Config, *, top_k: int = 10, rrf_k: int | None = None,
+             project_ids: list[int] | None = None) -> RetrieveResult:
     """Hybrid chunk retrieval (RRF of semantic + FTS), collapsed to ranked projects + the snippets.
     `rrf_k` defaults to the tuned value (`carto improve`), else 60."""
     if rrf_k is None:
         from .tuning import load as _tuned
         rrf_k = int(_tuned().get("rrf_k", 60))
     san = sanitize(query)
-    fts_rows = store.search_chunks(san, limit=top_k * 3) if san else []
-    sem_ids = _semantic_chunk_ids(cfg, query, top_k * 3)
+    if project_ids is not None:
+        if not project_ids:
+            return RetrieveResult(query=query, method="fts")
+        fts_rows = [r for pid in project_ids for r in
+                    (store.search_chunks(san, limit=top_k * 3, project_id=pid) if san else [])]
+        fts_rows.sort(key=lambda r: r.get("score", 0))
+        sem_ids = _semantic_in_projects(cfg, query, project_ids, top_k * 3)
+    else:
+        fts_rows = store.search_chunks(san, limit=top_k * 3) if san else []
+        sem_ids = _semantic_chunk_ids(cfg, query, top_k * 3)
     rankings = [sem_ids, [r["chunk_id"] for r in fts_rows]]
     weights = [1.0, 1.0]
-    named = named_projects(store, query)
+    named = named_projects(store, query) if project_ids is None else {}
     if named:
         # The project's own files rarely contain its name, so search inside it as well. The vector
         # search is fast; keyword search inside one project scores every match in the graph, so it only
@@ -170,6 +179,8 @@ def retrieve(query: str, store: Store, cfg: Config, *, top_k: int = 10, rrf_k: i
     sem_rows = _chunks_by_id(store, sem_ids + (rankings[2] if len(rankings) > 2 and sem_ids else []))
     pool = {r["chunk_id"]: r for r in fts_rows}
     pool.update(sem_rows)
+    if project_ids is not None:
+        pool = {i: r for i, r in pool.items() if r.get("project_id") in project_ids}
     # fused RRF scores (kept, not just the order) so downstream can measure relevance MARGIN/ambiguity.
     fscore: dict[Any, float] = {}
     for ranking, w in zip(rankings, weights):
@@ -250,12 +261,12 @@ def _on_topic(query: str, text: str, kind: str) -> bool:
     return shared >= len(words) / 2 if kind == "session" else shared >= 1
 
 
-def _graph_facts(store: Store, query: str, limit: int) -> list[dict]:
+def _graph_facts(store: Store, query: str, limit: int, project_id: int | None = None) -> list[dict]:
     from . import entities as E
     terms = [t for t in re.findall(r"[\w.\-/]{3,}", query.lower()) if t not in _STOP]
     seen, out = set(), []
     for t in sorted(terms, key=len, reverse=True)[:6]:
-        for f in E.find(store, t, limit=limit):
+        for f in E.find(store, t, limit=limit, project_id=project_id):
             key = (f["entity"], f.get("project"), f["relation"])
             if key not in seen:
                 seen.add(key)
@@ -265,7 +276,8 @@ def _graph_facts(store: Store, query: str, limit: int) -> list[dict]:
 
 
 def context(query: str, store: Store, cfg: Config, *, mode: str = "mix", max_tokens: int = 2000,
-            top_k: int = 8, project: str | None = None, cwd: str | None = None) -> dict:
+            top_k: int = 8, project: str | None = None, cwd: str | None = None,
+            scope: str = "auto", with_selection: bool = False) -> dict:
     """Everything an agent needs for `query`, under a hard token budget, every item citable.
 
     mix      memories (decisions, rejected approaches...) + entity facts + code/doc chunks
@@ -273,25 +285,38 @@ def context(query: str, store: Store, cfg: Config, *, mode: str = "mix", max_tok
     graph    entity facts (deps, papers, repos...)   memory    agent memories only"""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}")
+    if scope not in ("auto", "project", "global"):
+        raise ValueError("scope must be auto, project, or global")
+    from . import memory as M
+    pid = None if scope == "global" else M.project_for(store, project=project, cwd=None if project else cwd)
+    if scope != "global" and (project or scope == "project") and pid is None:
+        raise ValueError("Project not found; supply an indexed project or cwd, or explicitly use scope=global")
+    if pid is not None:
+        with store.cursor() as c:
+            project = c.execute("SELECT name FROM projects WHERE id=?", (pid,)).fetchone()[0]
     budget = max(200, int(max_tokens)) * 4
     used = 0
     out: dict[str, Any] = {"query": query, "mode": mode, "max_tokens": int(max_tokens)}
+    selection = {"candidate_counts": {}, "chunk_ids": []}
 
     if mode in ("mix", "memory") and store.has_table("memories"):
-        from . import memory as M
         share = budget if mode == "memory" else budget // 5
-        mem = M.recall(store, query, project=project, cwd=cwd, limit=12, max_chars=share)
-        if not mem["memories"] and (project or cwd):
+        mem = M.recall(store, query, project=project if pid is not None else None,
+                       limit=12, max_chars=share)
+        if not mem["memories"] and pid is None and (project or cwd):
             mem = M.recall(store, query, limit=12, max_chars=share)
         items = [{k: m[k] for k in ("id", "kind", "text", "project", "created", "stale") if m.get(k)}
                  for m in mem["memories"] if mode == "memory" or _on_topic(query, m["text"], m["kind"])]
         out["memories"] = items
+        selection["candidate_counts"]["memories"] = len(items)
         used += sum(len(m["text"]) + 40 for m in items)
 
     if mode in ("mix", "graph"):
         share = budget - used if mode == "graph" else budget // 6
         facts, size = [], 0
-        for f in _graph_facts(store, query, limit=30 if mode == "graph" else 8):
+        candidates = _graph_facts(store, query, limit=30 if mode == "graph" else 8, project_id=pid)
+        selection["candidate_counts"]["facts"] = len(candidates)
+        for f in candidates:
             line = len(json.dumps(f))
             if size + line > share and facts:
                 break
@@ -301,9 +326,11 @@ def context(query: str, store: Store, cfg: Config, *, mode: str = "mix", max_tok
         used += size
 
     if mode in ("mix", "chunks", "projects"):
-        res = retrieve(query, store, cfg, top_k=top_k * 2)
+        res = retrieve(query, store, cfg, top_k=top_k * 2, project_ids=[pid] if pid is not None else None)
         out["method"] = res.method
         chunks = _dedupe(res.chunks)
+        selection["candidate_counts"]["chunks"] = len(chunks)
+        selection["chunk_ids"] = [c["chunk_id"] for c in chunks]
         if mode == "projects":
             best: dict[str, dict] = {}
             for ch in chunks:
@@ -320,7 +347,9 @@ def context(query: str, store: Store, cfg: Config, *, mode: str = "mix", max_tok
                     break
                 text = _fit(ch.get("chunk_text") or "", min(room - 80, max(400, room // 2)))
                 picked.append({"cite": ch.get("cite"), "project": ch.get("project_name"),
-                               "score": ch.get("score"), "text": text})
+                               "score": ch.get("score"), "text": text,
+                               "text_truncated": text != (ch.get("chunk_text") or ""),
+                               "chunk_id": ch.get("chunk_id")})
                 room -= len(text) + 80
             out["chunks"] = picked
             used = budget - room
@@ -334,4 +363,261 @@ def context(query: str, store: Store, cfg: Config, *, mode: str = "mix", max_tok
         else:
             break
     out["tokens"] = size()
+    if with_selection:
+        out["_selection"] = selection
     return out
+
+
+def _explicit_identifiers(goal: str) -> list[str]:
+    words = re.findall(r"\b[A-Za-z_]\w*(?:[./:]\w[\w-]*)*\b", goal)
+    quoted = re.findall(r"`([A-Za-z_]\w*(?:[./:]\w[\w-]*)*)`", goal)
+    return list(dict.fromkeys(quoted + [word for word in words if
+                any(mark in word for mark in "_./:") or re.search(r"[a-z][A-Z]", word)]))[:16]
+
+
+def _definition_excerpt(text: str, goal: str, python_source: bool) -> str:
+    from .task_evidence import python_definition_matches
+    symbols = [name for name in _explicit_identifiers(goal) if re.fullmatch(r"[A-Za-z_]\w{1,127}", name)][:4]
+    matches = python_definition_matches(text, symbols) if python_source else []
+    return _fit(text[matches[0][1]:] if matches else text, 900)
+
+
+def _prioritize_identifiers(goal: str, chunks: list[dict]) -> list[dict]:
+    """Promote explicit definitions then literal targets, retaining other ranking ties.
+
+    Snapshot and corpus BM25 scores are not comparable. Source syntax matches
+    are selection signals, never verified declarations or runtime facts.
+    """
+    from .task_evidence import python_definition_matches
+    names = _explicit_identifiers(goal)
+    symbols = [name for name in names if re.fullmatch(r"[A-Za-z_]\w{1,127}", name)][:4]
+    patterns = [re.compile(r"(?<!\w)" + re.escape(name) + r"(?!\w)")
+                for name in names if len(name) <= 256]
+    if not patterns:
+        return chunks
+
+    def score(chunk):
+        text = chunk.get("text", "")
+        python_source = chunk.get("evidence_role") == "implementation" and bool(
+            re.search(r"\.py(?::| |$)", chunk.get("cite", ""), re.I))
+        definitions = len({name for name, _ in python_definition_matches(text, symbols)}) if python_source else 0
+        mentions = sum(bool(pattern.search(text + "\n" + chunk.get("cite", ""))) for pattern in patterns)
+        return -definitions, -mentions
+
+    ranked = sorted(chunks, key=score)
+    for chunk in ranked:
+        definitions, mentions = score(chunk)
+        if definitions or mentions:
+            reason = chunk.get("selection_reason", "retrieved project evidence")
+            signal = "exact requested Python definition syntax match" if definitions else "exact requested identifier/path match"
+            chunk["selection_reason"] = reason if signal in reason else reason + "; " + signal
+    return ranked
+
+
+def task_context(goal: str, store: Store, cfg: Config, *, cwd: str | None = None,
+                 project: str | None = None, max_tokens: int = 2000, top_k: int = 8,
+                 required_evidence: list[str] | None = None) -> dict:
+    """Read-only task packet. Unknown projects fail closed; expansion is explicit.
+
+    The budget covers the entire serialized JSON using the existing chars/4 estimator,
+    not a model-specific tokenizer. Graph evidence is data, never agent instructions.
+    """
+    from .memory import project_for
+    from .coverage import coverage_report
+    from .completeness import requirements, evidence_role, task_receipt
+    from .graph_queries import _revision
+    from .source_snapshots import snapshot_candidates, snapshot_revision
+    from .lineage_store import lineage_revision
+    store = Store(store.path, read_only=True)
+    if not goal.strip():
+        raise ValueError("goal is required")
+    if not 200 <= max_tokens <= 50000 or not 1 <= top_k <= 50:
+        raise ValueError("max_tokens must be 200..50000 and top_k must be 1..50")
+    required = requirements(goal, required_evidence)
+    initial_revision = _revision(store.path)
+    initial_snapshot_revision = snapshot_revision(store)
+    try:
+        initial_lineage_revision = lineage_revision(store)
+    except (ValueError, OSError):
+        initial_lineage_revision = "unavailable"
+    pid = project_for(store, project=project, cwd=None if project else cwd)
+    if pid is None:
+        raise ValueError("Project not found; supply an indexed project or cwd")
+    with store.cursor() as c:
+        row = c.execute("SELECT name, path FROM projects WHERE id=?", (pid,)).fetchone()
+        links = c.execute("SELECT p.name, e.relation, e.metadata FROM edges e JOIN projects p "
+                          "ON p.id=CASE WHEN e.src_id=? THEN e.dst_id ELSE e.src_id END "
+                          "WHERE (e.src_id=? OR e.dst_id=?) AND p.id!=? "
+                          "ORDER BY e.relation, p.name LIMIT 8", (pid, pid, pid, pid)).fetchall()
+    packet = context(goal, store, cfg, mode="mix", max_tokens=max_tokens,
+                     top_k=top_k, project=row["name"], scope="project", with_selection=True)
+    selection = packet.pop("_selection")
+    from .task_evidence import test_evidence, implementation_evidence, definition_evidence
+    test_goal = goal + " tests" if "tests" in required else goal
+    tests = test_evidence(test_goal, store, cfg, pid, limit=min(2, top_k))
+    implementations = implementation_evidence(goal, store, pid) if "implementation" in required else []
+    definitions = definition_evidence(goal, store, pid) if "implementation" in required else {}
+    considered = selection["candidate_counts"]
+    considered["chunks"] = len(set(selection["chunk_ids"]) | {t["chunk_id"] for t in tests + implementations}
+                               | set(definitions.get("candidate_ids", [])))
+    if definitions.get("symbols"):
+        packet["definition_lookup"] = {key: value for key, value in definitions.items()
+                                       if key not in {"items", "candidate_ids"}}
+    considered["related_projects"] = len(links)
+    if tests:
+        # Keep the strongest implementation passage and reserve the next slot for a relevant test.
+        test_items = [{"cite": t["cite"], "project": t["project_name"], "chunk_id": t["chunk_id"],
+                       "score": t["score"], "text": _fit(t["chunk_text"], 900),
+                       "text_truncated": _fit(t["chunk_text"], 900) != t["chunk_text"],
+                       "evidence_role": "test", "selection_reason": "query terms in project test source"}
+                      for t in tests]
+        ids = {t["chunk_id"] for t in tests}
+        other = [ch for ch in packet.get("chunks", []) if ch.get("chunk_id") not in ids]
+        packet["chunks"] = (other[:1] + test_items + other[1:])[:top_k]
+    if implementations:
+        impl = implementations[0]
+        item = {"cite": impl["cite"], "project": impl["project_name"], "chunk_id": impl["chunk_id"],
+                "score": impl["score"], "text": _fit(impl["chunk_text"], 900),
+                "text_truncated": _fit(impl["chunk_text"], 900) != impl["chunk_text"],
+                "evidence_role": "implementation", "selection_reason": "requested project implementation evidence"}
+        packet["chunks"] = ([item] + [ch for ch in packet.get("chunks", []) if ch["chunk_id"] != item["chunk_id"]])[:top_k]
+    if definitions.get("items"):
+        definition_items = []
+        for definition in definitions["items"]:
+            text = _definition_excerpt(definition["chunk_text"], goal, True)
+            definition_items.append({"cite": definition["cite"], "project": definition["project_name"],
+                                     "chunk_id": definition["chunk_id"], "score": definition["score"], "text": text,
+                                     "text_truncated": text != definition["chunk_text"] or definition["source_text_chars"] > 8192,
+                                     "evidence_role": "implementation",
+                                     "selection_reason": "bounded exact requested Python definition syntax match"})
+        definition_ids = {item["chunk_id"] for item in definition_items}
+        packet["chunks"] = definition_items + [ch for ch in packet.get("chunks", []) if ch["chunk_id"] not in definition_ids]
+    # Validate only selected sources, with bounded I/O; retain indexed provenance even when stale.
+    from .source_freshness import check_source
+    checked = {}
+    for ch in packet.get("chunks", []):
+        with store.cursor() as c:
+            source = c.execute("SELECT f.path,f.hash,f.id FROM chunks ch JOIN files f ON f.id=ch.file_id "
+                               "WHERE ch.id=? AND f.project_id=?", (ch.get("chunk_id"), pid)).fetchone()
+        if source:
+            ch["file_id"] = source["id"]
+            key = (source["path"], source["hash"])
+            if key not in checked:
+                checked[key] = check_source(*key, project_path=row["path"])
+            ch["source_freshness"] = checked[key]
+            ch["text_origin"] = "indexed_snapshot"
+            ch["evidence_role"] = evidence_role(source["path"], row["path"])
+            ch["expand_with"] = {"tool": "expand_evidence", "chunk_id": ch["chunk_id"],
+                                 "project": row["name"], "expected_file_hash": source["hash"]}
+            if checked[key]["state"] != "current":
+                ch["next_action"] = "Read current source before editing or trusting indexed line numbers"
+    # Repaired text has its own immutable identity. Never relabel an old graph chunk
+    # or use its semantic score as evidence for a different source version.
+    import sqlite3
+    try:
+        snapshots = snapshot_candidates(store, pid, goal, limit=max(top_k, 20))
+        if snapshots.get("error"):
+            raise ValueError("Source snapshot store unavailable")
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        snapshots = {"items": [], "current_file_ids": [], "considered": 0}
+        packet["source_snapshot_status"] = "unavailable; indexed historical evidence retained"
+        # Do not expose filesystem or SQL exception contents in a task packet.
+        packet["source_snapshot_error"] = type(exc).__name__
+        packet["source_snapshot_partial"] = True
+    current_files = set(snapshots["current_file_ids"])
+    if initial_snapshot_revision != "absent":
+        packet["source_snapshot_revision"] = initial_snapshot_revision
+        packet.setdefault("source_snapshot_status", "available; per-source freshness applies; semantic vectors unchanged")
+    if snapshots.get("partial"):
+        packet["source_snapshot_status"] = "partial: source snapshot validation limit reached"
+        packet["source_snapshot_partial"] = True
+    fresh = []
+    for item in snapshots["items"]:
+        text = _definition_excerpt(item["text"], goal, item["file_path"].lower().endswith(".py"))
+        fresh.append({"cite": item["cite"], "project": item["project"], "file_id": item["file_id"],
+                      "source_snapshot_id": item["snapshot_id"], "snapshot_ordinal": item["ordinal"],
+                      "text": text, "text_truncated": text != item["text"],
+                      "text_origin": "source_snapshot", "semantic_freshness": "not_indexed",
+                      "source_freshness": item["source_freshness"],
+                      "evidence_role": evidence_role(item["file_path"], row["path"]),
+                      "selection_reason": "lexical match in repaired source snapshot",
+                      "expand_with": {"tool": "expand_source_snapshot", "snapshot_id": item["snapshot_id"],
+                                      "ordinal": item["ordinal"], "project": row["name"],
+                                      "expected_source_hash": item["source_hash"]}})
+    candidates = fresh + [ch for ch in packet.get("chunks", []) if ch.get("file_id") not in current_files]
+    packet["chunks"] = _prioritize_identifiers(goal, candidates)
+    considered["chunks"] += snapshots["considered"]
+    # Keep the requested candidate types early enough to survive budget reduction.
+    ordered = []
+    for role in (["implementation"] if "implementation" in required else []) + (["test"] if "tests" in required else []):
+        candidate = next((ch for ch in packet.get("chunks", []) if ch.get("evidence_role") == role), None)
+        if candidate is not None and candidate not in ordered:
+            ordered.append(candidate)
+    packet["chunks"] = (ordered + [ch for ch in packet.get("chunks", []) if ch not in ordered])[:top_k]
+    packet.pop("query", None)
+    packet.pop("tokens", None)
+    packet.update(goal=goal, scope="project", project={"id": pid, "name": row["name"], "path": row["path"]},
+                  coverage=coverage_report(store, cfg, project_id=pid),
+                  related_projects=[{"project": r["name"], "relation": r["relation"],
+                                     "evidence": r["metadata"], "expand_with": "task_context(project=...)"}
+                                    for r in links],
+                  token_estimator="characters/4", estimated_tokens=0, corpus_revision=initial_revision)
+    if initial_lineage_revision != "absent":
+        packet["lineage_context"] = {
+            "tool": "lineage_query", "project": row["name"], "revision": initial_lineage_revision,
+            "semantics": "explicit source-backed declarations; not runtime or test verification"}
+    from .skill_catalog import catalog_path, search_skills
+    if catalog_path().is_file():
+        try:
+            candidates = search_skills(goal, limit=3, max_tokens=min(600, max_tokens))
+            packet["skill_selection"] = candidates.get("decision", "candidates_available" if candidates.get("skills")
+                                                        else "no_suitable_skill")
+            packet["skill_ranking"] = candidates.get("algorithm_version", "legacy_lexical")
+            if candidates.get("skills"):
+                packet["skill_candidates"] = candidates["skills"]
+                packet["skill_activation"] = "manual; inspect full version before use"
+        except (ValueError, OSError):
+            # A damaged optional sidecar must not break access to the main graph.
+            packet["skill_catalog_status"] = "unavailable; inspect with skill_catalog_status"
+    considered["skill_candidates"] = len(packet.get("skill_candidates", []))
+    receipt_compact = False
+    # Reserve the metadata first, then discard lowest-priority context. Do not truncate citations.
+    def size():
+        return tokens(json.dumps(packet))
+    while True:
+        if packet.get("skill_selection") == "recommended" and not packet.get("skill_candidates"):
+            packet["skill_selection"] = "candidates_omitted"
+        packet["completeness"] = task_receipt(packet, considered, required, compact=receipt_compact)
+        while packet["estimated_tokens"] != size():
+            packet["estimated_tokens"] = size()
+        if size() <= max_tokens:
+            if _revision(store.path) != initial_revision:
+                raise ValueError("Graph changed while assembling task context; retry against the current snapshot")
+            if snapshot_revision(store) != initial_snapshot_revision:
+                raise ValueError("Source snapshots changed while assembling task context; retry against the current snapshot")
+            if initial_lineage_revision != "unavailable" and lineage_revision(store) != initial_lineage_revision:
+                raise ValueError("Lineage changed while assembling task context; retry against the current snapshot")
+            return packet
+        for key, keep in (("related_projects", 0), ("facts", 0), ("skill_candidates", 1),
+                          ("chunks", 2), ("skill_candidates", 0), ("chunks", 0), ("memories", 0)):
+            if len(packet.get(key, [])) > keep:
+                packet[key].pop()
+                break
+        else:
+            if not receipt_compact:
+                receipt_compact = True
+                continue
+            # Unbounded client text and long source paths must not defeat the envelope budget.
+            if len(packet["goal"]) > 8:
+                packet["goal"] = packet["goal"][:max(8, len(packet["goal"]) // 2)]
+                packet["goal_truncated"] = True
+            elif "skill_ranking" in packet:
+                packet.pop("skill_ranking")
+            elif packet.get("coverage", {}).keys() != {"state", "content_freshness"}:
+                cov = packet["coverage"]
+                packet["coverage"] = {"state": cov["state"], "content_freshness": cov["content_freshness"]}
+            elif "path" in packet["project"] or len(packet["project"].get("name", "")) > 8:
+                name = packet["project"]["name"]
+                packet["project"] = {"id": pid, "name": name[:max(8, len(name) // 2)]}
+            else:
+                raise ValueError("Budget too small for task metadata; increase max_tokens")

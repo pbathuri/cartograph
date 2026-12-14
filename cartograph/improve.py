@@ -1,5 +1,6 @@
 """`carto improve` — the daily self-improvement loop (run by launchd at 03:30).
 
+  0. skills       refresh local versioned skill instructions (no downloads or activation)
   1. ingest       refresh the graph from your roots (incremental; prunes stale projects)
   2. scout        pull arXiv papers + GitHub repos for your active professional topics -> frontier cards
   3. ingest       fold the new frontier cards into the graph
@@ -9,7 +10,7 @@
   7. eval + tune  self-supervised AutoLog relevance set; accept new weights only if the holdout improves
   8. report       ~/.cartograph/reports/YYYY-MM-DD.md with metrics, accepted params, topics, errors
 
-Each step is isolated: a failure is recorded in the report and the remaining steps still run.
+Import integrity and ingestion failures stop publication; other step failures are recorded.
 """
 from __future__ import annotations
 
@@ -43,18 +44,27 @@ def run(*, do_ingest: bool = True, do_scout: bool = True, do_index: bool = True,
     cfg = ensure_frontier_root(load_config())
     store = Store(db_path())
     rep: dict = {"started": time.strftime("%Y-%m-%dT%H:%M:%S"), "steps": {}}
+    from .retention import import_inventory, assert_import_inventory
+    protected_before = import_inventory(store)
 
-    def step(name, fn):
+    def step(name, fn, *, require_ok=False):
         t0 = time.time()
         try:
             out = fn()
             rep["steps"][name] = {"ok": True, "seconds": round(time.time() - t0, 1), "result": out}
+            if require_ok and not out.get("ok", False):
+                rep["steps"][name].update(ok=False, error=f"{name} incomplete; inspect result receipt")
         except Exception as e:  # keep going; the report shows what broke
             rep["steps"][name] = {"ok": False, "seconds": round(time.time() - t0, 1), "error": repr(e),
                                   "trace": traceback.format_exc()[-1200:]}
         s = rep["steps"][name]
         log(f"{name}: ok" if s["ok"] else f"{name}: FAILED: {s['error']}")
         _write_latest(rep)                                    # a run killed mid-way still leaves a record
+
+    from .skill_catalog import ensure_catalog_refresh
+    step("skills", lambda: ensure_catalog_refresh(allow_write=True, force=True), require_ok=True)
+    from .workflow_health import workflow_health
+    step("workflow_health", workflow_health, require_ok=True)
 
     def ingest_all():
         from pathlib import Path as _P
@@ -63,17 +73,23 @@ def run(*, do_ingest: bool = True, do_scout: bool = True, do_index: bool = True,
         from .vision.pipeline import PROJECT_NAME
         roots = [str(_P(r).expanduser().resolve()) for r in cfg.roots]
         pruned = store.prune_outside(roots, keep_names={PROJECT_NAME})
-        tot = {"projects": 0, "files_indexed": 0, "chunks": 0, "pruned_outside": pruned}
+        tot = {"projects": 0, "files_indexed": 0, "chunks": 0, "pruned_outside": pruned,
+               "unicode_escapes": 0, "empty_extractions": 0, "source_changes": 0}
         for r in roots:
             if _P(r).is_dir():
                 st = ingest_path(r, store, cfg)
                 tot["projects"] += st.projects
                 tot["files_indexed"] += st.files_indexed
                 tot["chunks"] += st.chunks
+                for key in ("unicode_escapes", "empty_extractions", "source_changes"):
+                    tot[key] += getattr(st, key, 0)
         return tot
 
     if do_ingest:
         step("ingest", ingest_all)
+        if not rep["steps"]["ingest"]["ok"]:
+            raise RuntimeError("Ingestion failed; stopping before index publication")
+        assert_import_inventory(store, protected_before)
     if do_scout:
         def _scout():
             from .scout import scout
@@ -90,6 +106,7 @@ def run(*, do_ingest: bool = True, do_scout: bool = True, do_index: bool = True,
             return {"projects": st.projects, "chunks": st.chunks}
         step("ingest_frontier", _ingest_frontier)
     if do_index:
+        assert_import_inventory(store, protected_before)
         def _index():
             from .embed import BuildRunning, available, build_index
             if not available():
@@ -104,6 +121,7 @@ def run(*, do_ingest: bool = True, do_scout: bool = True, do_index: bool = True,
         from .graphnet import build_graph
         return build_graph(store, cfg, progress=log)
     step("graph", _graph)
+    assert_import_inventory(store, protected_before)
 
     def _persona():
         from .persona.profile import build_from_corpus, load_persona, save_persona

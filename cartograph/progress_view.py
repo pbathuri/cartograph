@@ -31,9 +31,13 @@ def render(st: dict, live_rate: float | None = None) -> Panel:
     rate = live_rate if live_rate else float(st.get("rate") or 0)
     eta = (total - done) / rate if rate > 0 and total else None
     if state == "complete":
-        headline, colour = "index complete — semantic search is on", "green"
+        headline, colour = "index published — use carto coverage to verify IDs", "green"
+    elif state == "partial":
+        headline, colour = "index published — corpus coverage remains partial", "yellow"
+    elif state == "unavailable":
+        headline, colour = "checkpoint unavailable — reconnect its drive", "red"
     elif state == "building" and st.get("running"):
-        headline, colour = "digging through your chunks…", "yellow"
+        headline, colour = str(st.get("phase") or "digging through your chunks…"), "yellow"
     elif state == "building":
         headline, colour = "paused — run `carto index` to resume where it stopped", "red"
     else:
