@@ -1,0 +1,81 @@
+MANIFEST.in
+  s_c824f9e1cf06bf::t_f7d8dc42569acf 9
+cartograph/capabilities.py
+  s_c824f9e1cf06bf::t_6a7b6d1421a63a 19,34,43-44
+cartograph/cli.py
+  s_c824f9e1cf06bf::t_05a142b9825b9e 294-321
+cartograph/live_eval.py
+  s_c824f9e1cf06bf::t_406bf83a3f1c74 10-13,25-37,73,208,398-401
+cartograph/live_eval_cases.py
+  s_c824f9e1cf06bf::t_fe1e9571251a12 120-121
+cartograph/mcp_server.py
+  s_c824f9e1cf06bf::t_9b194dcc5ba293 45-50,444-445,466-468
+cartograph/platform_support.py
+  s_c824f9e1cf06bf::t_c6d112ccb47b95 1-19
+cartograph/selective_ingest.py
+  s_c824f9e1cf06bf::t_65e3b494250b78 13,149
+cartograph/skill_benchmark.py
+  s_c824f9e1cf06bf::t_8bc52ef516d797 1-419
+cartograph/skill_catalog.py
+  s_c824f9e1cf06bf::t_77b0b3f3d17e37 485-488,493-494
+cartograph/skill_effectiveness.py
+  s_c824f9e1cf06bf::t_9c7b78717e6ea5 1-291
+cartograph/skill_outcomes.py
+  s_c824f9e1cf06bf::t_bef7aad5a23669 15,184
+cartograph/skill_relevance.py
+  s_c824f9e1cf06bf::t_59a856131017a6 8
+docs/PUBLISHING.md
+  s_c824f9e1cf06bf::t_ada2b3e3897efb 11-12,16,18-19,60
+docs/handoffs-and-selective-context.md
+  s_c824f9e1cf06bf::t_d6cf3fbae1abe2 49-53
+docs/live-agent-evaluation.md
+  s_c824f9e1cf06bf::t_23a168559bdcf9 3-8
+docs/paired-skill-replays.md
+  s_c824f9e1cf06bf::t_595e365bb208cd 1-46
+docs/real-task-logging.md
+  s_c824f9e1cf06bf::t_d942a358972f3d 76-80
+docs/skill-effectiveness.md
+  s_c824f9e1cf06bf::t_9dbe2fc9c00a46 1-96
+docs/skill-outcomes.md
+  s_c824f9e1cf06bf::t_43eda0d75aacc9 66-76
+skills/cartograph-skill-evaluation/SKILL.md
+  s_c824f9e1cf06bf::t_88d11d8b17697e 1-20
+skills/cartograph-workflow/SKILL.md
+  s_c824f9e1cf06bf::t_64540b80673179 1-36
+tests/test_live_eval.py
+  s_c824f9e1cf06bf::t_2a5e4c95aae599 8-9
+tests/test_live_eval_cases.py
+  s_c824f9e1cf06bf::t_515ee6d6489d23 13-15
+tests/test_platform_support.py
+  s_c824f9e1cf06bf::t_5f90624113e4c7 1-104
+tests/test_selective_ingest.py
+  s_c824f9e1cf06bf::t_ef000167d59cbb 9-11
+tests/test_skill_assessments.py
+  s_c824f9e1cf06bf::t_10040ee4769c55 6-7,14-16,47,73,101,105,135,143,153,165,174
+tests/test_skill_benchmark.py
+  s_c824f9e1cf06bf::t_b1a58bc0435bb4 1-285
+tests/test_skill_effectiveness.py
+  s_c824f9e1cf06bf::t_88772aa7df4b28 1-333
+tests/test_skill_outcomes.py
+  s_c824f9e1cf06bf::t_31ffbf6900220f 7-8,15-17,38,76,119,191,211,228,268
+tests/test_skill_outcomes_integration.py
+  s_c824f9e1cf06bf::t_440fccb23f97d4 6-7,16-18,45
+tests/test_task_logging.py
+  s_c824f9e1cf06bf::t_8985ddc28de24c 8-9,20-22,82,119,162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "98fb04a5846317dba65f235e234e6ec7e8ef8e5b",
+  "prompts": {},
+  "sessions": {
+    "s_c824f9e1cf06bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
