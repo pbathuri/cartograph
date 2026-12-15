@@ -93,7 +93,7 @@ def atlas_json() -> str:
         if _ATLAS.get("version") != ver:
             from .. import entities as E
             from .. import memory as M
-            store = Store(db_path(), read_only=True)
+            store = Store(db_path(), read_only=True, respect_exclusions=False)
             data = store.graph_sample(max_nodes=600)
             hubs = entity_hubs(store, {int(n["id"][1:]) for n in data["nodes"]})
             data["nodes"] += hubs["nodes"]
@@ -177,6 +177,24 @@ def _make_handler():
                 return
             u = urlparse(self.path)
             ro = lambda: Store(db_path(), read_only=True)  # noqa: E731
+            if u.path == "/library":
+                html = Path(__file__).with_name('library.html').read_text(encoding='utf-8').replace('__CARTO_TOKEN__', api_token())
+                return self._send(200, html, 'text/html; charset=utf-8')
+            if u.path == '/api/library/info':
+                from ..documents import DOC_EXT
+                from ..connect import CLIENTS, snippet
+                with Store(db_path(), read_only=True, respect_exclusions=False).cursor() as db:
+                    projects = [dict(r) for r in db.execute('SELECT id,name FROM projects ORDER BY name')]
+                return self._send(200, json.dumps({'projects':projects,'formats':sorted(DOC_EXT),
+                    'clients':{key:{'label':value[0],'config':snippet(key, read_only=True)} for key,value in CLIENTS.items()}}))
+            if u.path == '/api/library/files':
+                from ..source_library import files_page
+                try:
+                    result=files_page(ro(), project_id=int(_q(u,'project')) if _q(u,'project') else None,
+                        query=_q(u,'q'),extension=_q(u,'extension'),show_hidden=_q(u,'hidden')=='1',offset=int(_q(u,'offset','0')))
+                    return self._send(200,json.dumps(result))
+                except (ValueError, OSError) as exc:
+                    return self._send(400,json.dumps({'error':str(exc)}))
             if u.path in ("/", "/index.html", "/atlas"):
                 return self._send(200, _HTML.read_bytes(), "text/html; charset=utf-8")
             if u.path in _STATIC:
@@ -249,6 +267,8 @@ def _make_handler():
             u = urlparse(self.path)
             try:
                 ln = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= ln <= 1_000_000:
+                    return self._send(413, json.dumps({"error":"Request too large"}))
                 body = json.loads(self.rfile.read(ln) or b"{}") if ln else {}
             except Exception:
                 return self._send(400, json.dumps({"error": "bad json"}))
@@ -258,7 +278,26 @@ def _make_handler():
             from .. import workflow
             p = u.path
             try:
-                if p == "/api/workflow/add":
+                if p == '/api/library/preference':
+                    from ..source_library import set_preference
+                    r=set_preference(Store(db_path(),read_only=True), **body)
+                elif p == '/api/library/scan':
+                    from ..source_library import scan_folder
+                    r=scan_folder(Store(db_path(),read_only=True),**body)
+                elif p in ('/api/library/preview','/api/library/add'):
+                    from ..source_library import intake
+                    args={k:body[k] for k in ('project','root','paths')}
+                    preview=intake(Store(db_path(),read_only=True),**args)
+                    if p.endswith('/preview'):
+                        r=preview
+                    else:
+                        if body.get('expected_files') != preview['files']:
+                            raise ValueError('Files changed or preview missing. Preview again before adding.')
+                        r=intake(Store(db_path(),initialize=False),apply=True,**args)
+                elif p == '/api/library/context':
+                    from ..source_library import context_export
+                    r=context_export(Store(db_path(),read_only=True),**body)
+                elif p == "/api/workflow/add":
                     r = workflow.add_node(body.get("label", ""), body.get("kind", "custom"), body.get("desc", ""))
                 elif p == "/api/workflow/import-model":
                     r = workflow.import_model(body.get("name", ""), body.get("source", ""),

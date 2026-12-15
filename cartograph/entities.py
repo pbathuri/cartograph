@@ -398,6 +398,7 @@ def _iso(t) -> str | None:
 
 def project_entities(store: Store, project_id: int, kind: str | None = None, limit: int = 30) -> list[dict]:
     """What a project depends on, imports, cites and references — with evidence."""
+    store = Store(store.path, read_only=True)
     if not ensure_schema(store):
         return []
     q = ("SELECT e.kind, e.name, m.relation, sum(m.count) n, count(DISTINCT m.file_id) files, max(m.confidence) conf, "
@@ -414,6 +415,7 @@ def project_entities(store: Store, project_id: int, kind: str | None = None, lim
 def find(store: Store, query: str, kind: str | None = None, limit: int = 20,
          project_id: int | None = None) -> list[dict]:
     """Which projects mention an entity (`pydantic`, `1706.03762`, `meta-llama/llama-3`) — with evidence."""
+    store = Store(store.path, read_only=True)
     if not ensure_schema(store):
         return []
     like = f"%{query.lower().strip()}%"

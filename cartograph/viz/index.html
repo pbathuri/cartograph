@@ -9,6 +9,19 @@
 <style>
   :root { --bg:#0a0e18; --panel:rgba(18,23,36,.92); --line:#232a3b; --ink:#e8ebf2; --dim:#8f99ad;
     --gold:#ffd166; --blue:#5ea0ff; --teal:#3fb8af; --red:#ff7b72; --green:#7ee787; --violet:#d2a8ff; }
+  :root[data-theme="light"] { color-scheme:light; --bg:#fff; --panel:#fff; --line:#697386;
+    --ink:#172033; --dim:#465268; --gold:#785000; --blue:#174ea6; --teal:#006c65;
+    --red:#a32622; --green:#216329; --violet:#6936a3; }
+  :root[data-theme="light"] #q, :root[data-theme="light"] select,
+  :root[data-theme="light"] button, :root[data-theme="light"] .card,
+  :root[data-theme="light"] .empty code, :root[data-theme="light"] .empty kbd { background:#fff; }
+  :root[data-theme="light"] .snip { color:var(--ink); }
+  :root[data-theme="light"] .bar { background:#e1e6ee; }
+  :root[data-theme="light"] .glass { box-shadow:0 4px 18px rgba(23,32,51,.12); }
+  button:focus-visible, select:focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
+  #appearance { padding:8px 12px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+  #appearance label { font-weight:600; }
+  #theme { min-height:40px; flex:1; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
     font:14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif; }
@@ -93,6 +106,11 @@
 </div>
 
 <div id="side" class="glass">
+  <div id="appearance">
+    <a id="sources-link" href="/library" hidden style="color:var(--blue)">Sources</a>
+    <label for="theme">Background</label>
+    <select id="theme"><option value="dark">Dark</option><option value="light">White / light</option></select>
+  </div>
   <div id="tabs">
     <button data-tab="results" class="on">Results</button>
     <button data-tab="project">Project</button>
@@ -120,6 +138,7 @@
 "use strict";
 // ------------------------------------------------------------------ helpers
 const $ = s => document.querySelector(s);
+fetch("/api/library/info").then(r => { if(r.ok) $("#sources-link").hidden=false; }).catch(()=>{});
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const PALETTE = ["#5ea0ff","#7ee787","#ffa657","#d2a8ff","#ff7b72","#79c0ff","#3fb8af","#e3b341","#db61a2","#a5d6ff","#f0883e","#56d364"];
 const ENTITY = {paper:"#ffd166", repo:"#a5d6ff", model:"#d2a8ff", dataset:"#3fb8af", package:"#8f99ad"};
@@ -149,6 +168,25 @@ let lamp = true, showEntities = true, showLabels = true;
 let mouse = {x:-1e4, y:-1e4, inside:false}, hover = null, selected = null, hits = new Map(), pulses = [];
 let alpha = 1, dragNode = null, panning = null, moved = false;
 let stars = [];
+let lightTheme = false;
+const LIGHT_PALETTE = ["#174ea6","#216329","#9b4600","#6936a3","#a32622","#005a91","#006c65","#785000","#96336c","#34558b","#8b4000","#28602b"];
+const LIGHT_ENTITY = {paper:"#785000", repo:"#34558b", model:"#6936a3", dataset:"#006c65", package:"#465268"};
+function nodeColor(n){
+  if (!lightTheme) return n.color;
+  return n.kind === "entity" ? (LIGHT_ENTITY[n.entity_kind] || "#465268")
+    : LIGHT_PALETTE[Math.max(0, PALETTE.indexOf(n.color))];
+}
+function applyTheme(value){
+  lightTheme = value === "light";
+  document.documentElement.dataset.theme = lightTheme ? "light" : "dark";
+  $("#theme").value = lightTheme ? "light" : "dark";
+  try { localStorage.setItem("cartograph-atlas-theme", $("#theme").value); } catch (_) { /* Storage may be unavailable. */ }
+  if (nodes.length) renderLegend();
+}
+let savedTheme = "dark";
+try { savedTheme = localStorage.getItem("cartograph-atlas-theme") || "dark"; } catch (_) {}
+applyTheme(savedTheme);
+$("#theme").addEventListener("change", e => applyTheme(e.target.value));
 
 function resize(){ W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR;
   stars = Array.from({length: Math.round(W*H/5200)}, () => ({x:Math.random()*W, y:Math.random()*H,
@@ -186,8 +224,8 @@ async function load(){
 function renderLegend(){
   const counts = {}; nodes.forEach(n => { if (n.kind === "project") { const f = n.field || "general"; counts[f] = (counts[f]||0) + 1; } });
   const f = Object.entries(counts).sort((a,b) => b[1]-a[1]).map(([k,v]) =>
-    `<span class="sw ${hiddenFields.has(k)?"off":""}" data-field="${esc(k)}"><i style="background:${colorFor(k)}"></i>${esc(k)} ${v}</span>`).join("");
-  const e = Object.entries(ENTITY).map(([k,c]) => `<span class="sw"><i style="background:${c};border-radius:2px;transform:rotate(45deg)"></i>${k}</span>`).join("");
+    `<span class="sw ${hiddenFields.has(k)?"off":""}" data-field="${esc(k)}"><i style="background:${nodeColor({kind:"project",color:colorFor(k)})}"></i>${esc(k)} ${v}</span>`).join("");
+  const e = Object.entries(ENTITY).map(([k,c]) => `<span class="sw"><i style="background:${lightTheme ? LIGHT_ENTITY[k] : c};border-radius:2px;transform:rotate(45deg)"></i>${k}</span>`).join("");
   $("#fields").innerHTML = f + (nodes.some(n=>n.kind==="entity") ? `<span style="opacity:.4;margin-right:10px">|</span>` + e : "");
   $("#fields").querySelectorAll("[data-field]").forEach(el => el.onclick = () => {
     const k = el.dataset.field; hiddenFields.has(k) ? hiddenFields.delete(k) : hiddenFields.add(k); renderLegend(); });
@@ -230,8 +268,8 @@ function draw(time){
     if (Math.abs(target.k - cam.k) < .001 && Math.hypot(target.x - cam.x, target.y - cam.y) < .5) target = null; }
   ctx.setTransform(DPR,0,0,DPR,0,0);
   const g = ctx.createRadialGradient(W*.55, H*.45, 0, W*.55, H*.45, Math.max(W,H)*.8);
-  g.addColorStop(0, "#111a2e"); g.addColorStop(1, "#070a12"); ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
-  for (const s of stars){ ctx.globalAlpha = s.a * (.7 + .3*Math.sin(time/900 + s.tw)); ctx.fillStyle = "#9fb3d9";
+  g.addColorStop(0, lightTheme ? "#ffffff" : "#111a2e"); g.addColorStop(1, lightTheme ? "#ffffff" : "#070a12"); ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  for (const s of (lightTheme ? [] : stars)){ ctx.globalAlpha = s.a * (.7 + .3*Math.sin(time/900 + s.tw)); ctx.fillStyle = "#9fb3d9";
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill(); }
   ctx.globalAlpha = 1;
 
@@ -240,21 +278,21 @@ function draw(time){
   // edges
   for (const e of edges){ if (!visible(e.s) || !visible(e.t)) continue;
     const on = focus && (e.s === focus || e.t === focus), hit = hits.has(e.s.id) && hits.has(e.t.id);
-    ctx.strokeStyle = on ? "rgba(255,209,102,.85)" : hit ? "rgba(255,209,102,.45)" :
+    ctx.strokeStyle = lightTheme ? (on ? "#785000" : hit ? "#785000" : e.relation === "MENTIONS" ? "#737e90" : "#536b8c") : on ? "rgba(255,209,102,.85)" : hit ? "rgba(255,209,102,.45)" :
       e.relation === "MENTIONS" ? "rgba(143,153,173,.10)" : `rgba(94,160,255,${Math.min(.35, .08 + (e.weight||1)*.02)})`;
     ctx.lineWidth = (on ? 1.8 : 1) / Math.sqrt(cam.k);
     ctx.beginPath(); ctx.moveTo(e.s.x, e.s.y); ctx.lineTo(e.t.x, e.t.y); ctx.stroke(); }
   // nodes
   for (const n of nodes){ if (!visible(n)) continue;
     const dim = (focus && n !== focus && !near.has(n.id)) || (anyHits && !hits.has(n.id) && n !== focus);
-    ctx.globalAlpha = dim ? .22 : 1;
+    ctx.globalAlpha = dim ? (lightTheme ? .55 : .22) : 1;
     if (hits.has(n.id) || n === focus){ ctx.shadowColor = hits.has(n.id) ? "#ffd166" : n.color; ctx.shadowBlur = 24; }
-    ctx.fillStyle = hits.has(n.id) ? "#ffd166" : n.color;
+    ctx.fillStyle = hits.has(n.id) ? (lightTheme ? "#785000" : "#ffd166") : nodeColor(n);
     ctx.beginPath();
     if (n.kind === "entity"){ const r = n.r; ctx.moveTo(n.x, n.y - r); ctx.lineTo(n.x + r, n.y); ctx.lineTo(n.x, n.y + r); ctx.lineTo(n.x - r, n.y); ctx.closePath(); }
     else ctx.arc(n.x, n.y, n.r, 0, 6.283);
     ctx.fill(); ctx.shadowBlur = 0;
-    if (n === selected){ ctx.strokeStyle = "#fff"; ctx.lineWidth = 2/cam.k; ctx.stroke(); } }
+    if (n === selected){ ctx.strokeStyle = lightTheme ? "#172033" : "#fff"; ctx.lineWidth = 2/cam.k; ctx.stroke(); } }
   ctx.globalAlpha = 1;
   // pulses (search hits being "dug up")
   pulses = pulses.filter(p => time - p.t0 < 1600);
@@ -264,8 +302,8 @@ function draw(time){
   ctx.restore();
 
   // headlamp: darkness everywhere except a warm cone around the cursor
-  const lit = lamp && mouse.inside && !panning;
-  if (lamp){
+  const lit = !lightTheme && lamp && mouse.inside && !panning;
+  if (lamp && !lightTheme){
     ctx.fillStyle = "rgba(3,5,10,.62)";
     if (lit){ const rg = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 230);
       rg.addColorStop(0, "rgba(3,5,10,0)"); rg.addColorStop(.6, "rgba(3,5,10,.18)"); rg.addColorStop(1, "rgba(3,5,10,.68)");
@@ -293,8 +331,8 @@ function draw(time){
       const w = ctx.measureText(label).width + 8, x = p.x - w/2, y = p.y + n.r*cam.k + 4;
       if (placed.some(r => x < r.x + r.w && x + w > r.x && y < r.y + 16 && y + 16 > r.y)) continue;
       placed.push({x, y, w});
-      ctx.fillStyle = "rgba(7,10,18,.72)"; ctx.fillRect(x, y, w, 16);
-      ctx.fillStyle = hits.has(n.id) || n === focus ? "#ffd166" : n.kind === "entity" ? "#c9cfdc" : "#e8ebf2";
+      ctx.fillStyle = lightTheme ? "#ffffff" : "rgba(7,10,18,.72)"; ctx.fillRect(x, y, w, 16);
+      ctx.fillStyle = lightTheme ? (hits.has(n.id) || n === focus ? "#785000" : "#172033") : hits.has(n.id) || n === focus ? "#ffd166" : n.kind === "entity" ? "#c9cfdc" : "#e8ebf2";
       ctx.fillText(label, p.x, y + 12); } }
   requestAnimationFrame(draw);
 }

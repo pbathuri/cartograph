@@ -21,7 +21,7 @@ TEXT_EXT = {
     ".exs", ".erl", ".hs", ".ml", ".clj", ".nim", ".pl", ".el", ".proto", ".graphql", ".tf",
     ".md", ".mdx", ".rst", ".txt", ".tex", ".bib", ".org", ".adoc", ".rmd", ".qmd", ".typ",
     ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".css", ".scss", ".vue", ".svelte",
-    ".ipynb",
+    ".ipynb", ".csv", ".tsv", ".log",
 }
 TEXT_NAMES = {"dockerfile", "makefile", "gemfile", "go.mod", "procfile", "justfile", "cmakelists.txt"}
 
@@ -329,6 +329,8 @@ def ingest_path(root: str | Path, store: Store, cfg: Config, *, progress=None, p
     st = IngestStats()
     if not root.is_dir():
         return st
+    from .source_library import excluded_paths
+    excluded = excluded_paths(store.path)
     projects = discover_projects(root, cfg)
     if prune:
         keep = {str(p) for p, _ in projects}
@@ -352,7 +354,8 @@ def ingest_path(root: str | Path, store: Store, cfg: Config, *, progress=None, p
             # An imported snapshot is not a live mirror of any local directory.
             continue
         if old is not None:
-            st.files_pruned += store.prune_files(old, {str(p) for p in files})
+            st.files_pruned += store.prune_files(old, {str(p) for p in files} | excluded)
+        files = [p for p in files if str(p) not in excluded]
         if not files:
             continue
         text_files = [p for p in files if p.suffix.lower() not in DOC_EXT]
@@ -360,7 +363,7 @@ def ingest_path(root: str | Path, store: Store, cfg: Config, *, progress=None, p
         exts: dict[str, int] = {}
         manifests: set[str] = set()
         for p in (proj.rglob("*") if recursive else proj.iterdir()):
-            if p.is_file() and not _is_ignored(p, cfg.ignore):
+            if p.is_file() and not _is_ignored(p, cfg.ignore) and str(p) not in excluded:
                 exts[p.suffix.lower()] = exts.get(p.suffix.lower(), 0) + 1
                 if p.name.lower() in MANIFEST_FIELD or p.name.lower() in ("setup.py", "pyproject.toml"):
                     manifests.add(p.name.lower())

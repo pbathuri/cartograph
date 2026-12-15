@@ -75,6 +75,8 @@ def _revision(path: Path) -> str:
                          (str(source), info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))
         except FileNotFoundError:
             stats.append((str(source), None))
+    from .source_library import excluded_paths
+    stats.append(("assistant_exclusions", sorted(excluded_paths(path))))
     return hashlib.sha256(repr(stats).encode()).hexdigest()
 
 

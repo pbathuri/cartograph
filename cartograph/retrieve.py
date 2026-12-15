@@ -147,6 +147,7 @@ def retrieve(query: str, store: Store, cfg: Config, *, top_k: int = 10, rrf_k: i
              project_ids: list[int] | None = None) -> RetrieveResult:
     """Hybrid chunk retrieval (RRF of semantic + FTS), collapsed to ranked projects + the snippets.
     `rrf_k` defaults to the tuned value (`carto improve`), else 60."""
+    store = Store(store.path, read_only=True)
     if rrf_k is None:
         from .tuning import load as _tuned
         rrf_k = int(_tuned().get("rrf_k", 60))
@@ -283,6 +284,7 @@ def context(query: str, store: Store, cfg: Config, *, mode: str = "mix", max_tok
     mix      memories (decisions, rejected approaches...) + entity facts + code/doc chunks
     chunks   hybrid-retrieved snippets only          projects  ranked projects with their best hit
     graph    entity facts (deps, papers, repos...)   memory    agent memories only"""
+    store = Store(store.path, read_only=True)
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}")
     if scope not in ("auto", "project", "global"):

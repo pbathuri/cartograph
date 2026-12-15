@@ -2,6 +2,19 @@
 
 All notable changes to Cartograph (`cartograph__v1`) are documented here. Versioning is semantic.
 
+## [2.2.0] — 2026-12-14
+
+- Fix a first-use skill-journal race where concurrent requests could read an uncommitted schema; serialized writes still recheck idempotent replay.
+
+- Add a Sources page with project, filename and format filters, independent visibility and assistant-exclusion controls, and bounded folder browsing.
+- Add preview-before-add document intake using the existing append-only transaction. Retain originals and reject changed existing files; embeddings remain a separate operation.
+- Read PPTX slides in presentation order with correctly linked speaker notes; support ODP/ODT and CSV/TSV/log sources. Bound ZIP-based document expansion and retain source citations.
+- Add evidence-backed, additive shared-entity connections for selected documents, retaining file/chunk provenance without inferring operational dependencies.
+- Apply exact-path exclusions to current source retrieval, semantic result expansion, entity evidence, source snapshots and future ingestion while retaining stored records. Historical MCP packets referencing excluded sources fail closed. Previous conversations, free-text memories and direct filesystem access are outside this control.
+- Add read-only `library_files` and `library_context` MCP tools, local-client setup snippets and reviewable copyable context for chat interfaces. Existing MCP sessions need reconnection. A direct remote ChatGPT connector is not included.
+- Add a persistent white/light Atlas theme with contrasting labels and connections, plus a high-contrast Sources interface. This is not a claim of complete low-vision accessibility certification.
+- Preserve physical index-coverage accounting independently of source exclusions. Existing graph, index and imported-project identities are not rebuilt or migrated by this feature.
+
 ## [2.1.0] — 2026-12-13
 
 - Add scoped task context and completeness receipts, source freshness snapshots, schema-guided relationships, provenance-backed lineage and revision-aware handoffs.

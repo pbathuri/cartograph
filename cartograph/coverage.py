@@ -59,7 +59,7 @@ def coverage_report(store: Store, cfg: Config, project_id: int | None = None) ->
         "revision_kind": "file_stat_fingerprint", "consistent_observation": True,
     }
     # Do not inherit a writable caller's connection behavior (WAL setup/commit).
-    readonly = Store(store.path, read_only=True)
+    readonly = Store(store.path, read_only=True, respect_exclusions=False)
     with readonly.cursor() as db:
         db.execute("BEGIN")
         base, args = (" FROM chunks ch LEFT JOIN files f ON f.id=ch.file_id", ()) if project_id is None else (

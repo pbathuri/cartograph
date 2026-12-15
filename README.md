@@ -27,6 +27,16 @@ memory of what you decided.
 
 <sub>That's <code>carto demo</code>: a synthetic lab, start to finish, in under a second. Try it right after installing.</sub>
 
+
+## Sources, document context and visibility (2.2)
+
+Launch `carto viz` and open **Sources**. Browse files by project, name or format; keep **Hide in this view** separate from **Exclude from assistants**. Choose a folder, preview selected documents, then add them without pruning old records. PowerPoint slide text and speaker notes, Word, Excel, OpenDocument, PDFs, EPUB, HTML, CSV/TSV, text and code retain source citations. Images and unsupported binary formats need separate extraction or conversion.
+
+The Sources page provides read-only MCP configuration for local clients and reviewed context you can copy into ChatGPT or other chats. Reconnect existing MCP sessions before relying on the new exclusions. Exclusions do not erase earlier conversations or block other filesystem tools. The existing graph view also offers **Background → White / light**.
+
+See [the Sources guide](docs/source-library.md) for format/size limits, preservation behavior and client compatibility. Direct remote ChatGPT MCP hosting is not included.
+
+
 ## Why Cartograph
 
 - **Cited, not guessed.** In our benchmark the top result cites the exact page, slide or line 99.2% of

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-DOC_EXT = {".pdf", ".docx", ".pptx", ".xlsx", ".epub", ".html", ".htm"}
+DOC_EXT = {".pdf", ".docx", ".pptx", ".xlsx", ".epub", ".html", ".htm", ".odp", ".odt"}
 _MAX_SHEET_ROWS = 2000
 
 
@@ -199,23 +199,56 @@ def _slide_text(root) -> str:
     return "\n".join(paras)
 
 
+def _relations(z, part):
+    relpath = posixpath.join(posixpath.dirname(part), '_rels', posixpath.basename(part) + '.rels')
+    root = _xml(z, relpath)
+    result = {}
+    for rel in root if root is not None else []:
+        if rel.attrib.get('TargetMode') == 'External':
+            continue
+        target = rel.attrib.get('Target', '')
+        path = target.lstrip('/') if target.startswith('/') else posixpath.normpath(posixpath.join(posixpath.dirname(part), target))
+        if not path.startswith('../'):
+            result[rel.attrib.get('Id')] = (path, rel.attrib.get('Type', ''))
+    return result
+
+
 def _pptx(p: Path) -> list[Section]:
     out: list[Section] = []
     with zipfile.ZipFile(p) as z:
-        names = z.namelist()
-        slides = sorted((n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
-                        key=lambda n: int(re.findall(r"\d+", n)[-1]))
-        for n in slides:
-            num = int(re.findall(r"\d+", n)[-1])
-            root = _xml(z, n)
-            text = _slide_text(root) if root is not None else ""
-            notes = _xml(z, f"ppt/notesSlides/notesSlide{num}.xml")
-            if notes is not None:
-                nt = _slide_text(notes)
-                if nt:
-                    text += "\n[notes] " + nt
+        presentation = _xml(z, 'ppt/presentation.xml')
+        rels = _relations(z, 'ppt/presentation.xml')
+        slides = []
+        if presentation is not None:
+            for el in presentation.iter():
+                if _local(el.tag) == 'sldId':
+                    rid = next((v for k, v in el.attrib.items() if k.endswith('}id')), None)
+                    if rid in rels:
+                        slides.append(rels[rid][0])
+        else:
+            # Legacy/minimal exports may lack a presentation manifest.
+            slides = sorted((n for n in z.namelist() if re.fullmatch(r'ppt/slides/slide\d+\.xml', n)),
+                            key=lambda n: int(re.findall(r'\d+', n)[-1]))
+        for position, name in enumerate(slides, 1):
+            num = position if presentation is not None else int(re.findall(r'\d+', name)[-1])
+            root = _xml(z, name)
+            text = _slide_text(root) if root is not None else ''
+            slide_rels = _relations(z, name)
+            notes_paths = [target for target, kind in slide_rels.values() if kind.endswith('/notesSlide')]
+            if not slide_rels and presentation is None:
+                notes_paths = [f'ppt/notesSlides/notesSlide{num}.xml']
+            for notes_path in notes_paths:
+                notes = _xml(z, notes_path)
+                if notes is not None:
+                    # Slide-number placeholders are not speaker notes.
+                    for shape in list(notes.iter()):
+                        if _local(shape.tag) == 'sp' and any(_local(el.tag) == 'ph' and el.attrib.get('type') in ('sldNum','hdr','ftr','dt') for el in shape.iter()):
+                            shape.clear()
+                    nt = _slide_text(notes)
+                    if nt:
+                        text += '\n[notes] ' + nt
             if text.strip():
-                out.append(Section(text, f"slide {num}"))
+                out.append(Section(text, f'slide {num}'))
     return out
 
 
@@ -312,13 +345,38 @@ def _html(p: Path) -> list[Section]:
     return [Section(text, f"§ {title[:80]}" if title else "")] if text else []
 
 
-_EXTRACTORS = {".docx": _docx, ".pptx": _pptx, ".xlsx": _xlsx, ".epub": _epub, ".html": _html, ".htm": _html}
+def _opendocument(p: Path) -> list[Section]:
+    with zipfile.ZipFile(p) as z:
+        root = _xml(z, 'content.xml')
+    if root is None:
+        return []
+    if p.suffix.lower() == '.odp':
+        pages = [e for e in root.iter() if _local(e.tag) == 'page']
+    else:
+        pages = [root]
+    out=[]
+    for number,page in enumerate(pages,1):
+        paragraphs = [''.join(e.itertext()).strip() for e in page.iter() if _local(e.tag) in ('p','h')]
+        text='\n'.join(p for p in paragraphs if p)
+        if text:
+            out.append(Section(text, f'slide {number}' if p.suffix.lower() == '.odp' else 'document'))
+    return out
+
+
+_EXTRACTORS = {".docx": _docx, ".pptx": _pptx, ".xlsx": _xlsx, ".epub": _epub, ".html": _html, ".htm": _html, ".odp": _opendocument, ".odt": _opendocument}
 
 
 def extract(p: Path, *, ocr: bool = False) -> list[Section]:
     """Sections of a document; [] when it has no extractable text or can't be parsed."""
     ext = p.suffix.lower()
     try:
+        if ext in {'.docx', '.pptx', '.xlsx', '.epub', '.odp', '.odt'}:
+            with zipfile.ZipFile(p) as archive:
+                entries = archive.infolist()
+                if len(entries) > 10000 or sum(i.file_size for i in entries) > 64 * 1024 * 1024:
+                    return []
+                if any(i.file_size > 16 * 1024 * 1024 or i.flag_bits & 1 for i in entries):
+                    return []
         if ext == ".pdf":
             return _pdf(p, ocr=ocr)
         fn = _EXTRACTORS.get(ext)
