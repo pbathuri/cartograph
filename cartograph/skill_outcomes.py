@@ -70,6 +70,10 @@ def _request_key(request_id, payload):
 
 
 def _replay(db, request_id, payload):
+    # Another writer may have created the database file but not yet committed
+    # its first schema. The serialized write path rechecks replay after that commit.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='requests'").fetchone():
+        return None
     key = _request_key(request_id, payload)
     row = db.execute("SELECT payload,response FROM requests WHERE request_id=?", (key,)).fetchone()
     if row:

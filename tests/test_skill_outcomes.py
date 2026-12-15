@@ -301,3 +301,19 @@ def test_begin_receipt_scopes_replayed_observation_to_original_delivery(prepared
     replay = O.begin_skill(**kwargs)
     assert replay == first
     assert len(O.read_skill_run(first['run_id'])['events']) == 2
+
+
+def test_replay_during_uncommitted_first_schema(prepared):
+    """A visible new journal file is not evidence that its schema is committed."""
+    writer = O._connect(True)
+    reader = O._connect()
+    try:
+        assert reader is not None
+        assert O._replay(reader, 'first', {'operation': 'begin'}) is None
+    finally:
+        reader.close()
+        writer.rollback()
+        writer.close()
+    kwargs, _, _ = prepared
+    first = O.begin_skill(**kwargs)
+    assert O.begin_skill(**kwargs) == first

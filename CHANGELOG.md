@@ -4,6 +4,8 @@ All notable changes to Cartograph (`cartograph__v1`) are documented here. Versio
 
 ## [2.2.0] — 2026-12-14
 
+- Fix a first-use skill-journal race where concurrent requests could read an uncommitted schema; serialized writes still recheck idempotent replay.
+
 - Add a Sources page with project, filename and format filters, independent visibility and assistant-exclusion controls, and bounded folder browsing.
 - Add preview-before-add document intake using the existing append-only transaction. Retain originals and reject changed existing files; embeddings remain a separate operation.
 - Read PPTX slides in presentation order with correctly linked speaker notes; support ODP/ODT and CSV/TSV/log sources. Bound ZIP-based document expansion and retain source citations.
