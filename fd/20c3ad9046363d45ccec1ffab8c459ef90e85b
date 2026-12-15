@@ -1,0 +1,21 @@
+README.md
+  s_c0aca717af0b19::t_5132435d252b3d 21,31-42
+docs/upgrade-existing-installation.md
+  s_c0aca717af0b19::t_f33ff0cba03762 1-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fd20c3ad9046363d45ccec1ffab8c459ef90e85b",
+  "prompts": {},
+  "sessions": {
+    "s_c0aca717af0b19": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277bb-389f-7011-aeb2-846572d2f018",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
