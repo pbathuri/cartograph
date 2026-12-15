@@ -184,7 +184,7 @@ def launch(*, open_browser=True) -> str:
         command = [sys.executable, "-m", "cartograph.desktop", "--serve", "--port", str(port)]
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT)
-        env["CARTOGRAPH_HOME"] = str(home())
+        env["CARTOGRAPH_HOME"] = str(home().resolve())
         env["HF_HUB_OFFLINE"] = "1"
         env["TRANSFORMERS_OFFLINE"] = "1"
         child = subprocess.Popen(
@@ -215,7 +215,7 @@ def shortcut_files() -> dict[str, bytes]:
     bootstrap = "import sys; sys.path.insert(0, " + repr(str(ROOT)) + "); from cartograph.desktop import main; main()"
     script = (
         "#!/bin/sh\nexport CARTOGRAPH_HOME="
-        + shlex.quote(str(home()))
+        + shlex.quote(str(home().resolve()))
         + "\nexec "
         + shlex.quote(sys.executable)
         + " -c "

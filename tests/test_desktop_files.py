@@ -297,3 +297,21 @@ def test_service_identity_tracks_shared_retrieval_code(monkeypatch):
     old = D.service_id()
     monkeypatch.setattr(capabilities, 'source_fingerprint', lambda: 'new-exclusion-logic')
     assert old != D.service_id()
+
+
+def test_relative_workspace_is_pinned_before_launch(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('CARTOGRAPH_HOME', 'relative-home')
+    expected = D.service_id()
+    calls = []
+    monkeypatch.setattr(D, 'health', lambda port: expected if calls else None)
+    def spawn(command, **kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(poll=lambda: None)
+    monkeypatch.setattr(D.subprocess, 'Popen', spawn)
+    assert D.launch(open_browser=False) == 'http://127.0.0.1:8790/'
+    assert calls[0]['env']['CARTOGRAPH_HOME'] == str((tmp_path/'relative-home').resolve())
+    import shlex
+    assert shlex.quote(str((tmp_path/'relative-home').resolve())) in D.shortcut_files()['Contents/MacOS/Cartograph'].decode()
