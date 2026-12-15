@@ -1,0 +1,46 @@
+cartograph/file_coverage.py
+  s_2a68a1dd2c87d4::t_03b72619001ebf 1-15,29,31-37,39,43-51,53,56-66,68,71-72,74-75,77-86,88-92,94-95,98,102-106,110,114-117,119-121,123,125-126,128,130,132-133,135,137-139,142-149,151,173
+  s_3828c8fbf7b345::t_ba14399ddca53d 131
+  s_2a68a1dd2c87d4::t_08bb9813ec0ccd 16-28,30,38,40-42,52,54-55,67,69-70,73,76,87,93,96-97,99-101,107-109,111-113,118,122,124,127,129,134,136,140-141,150,152-172
+cartograph/file_relations.py
+  s_2a68a1dd2c87d4::t_03b72619001ebf 1-13,15,19,21-26,28-29,31-33,43-47,49,51-52,56-57,61-63,68,71,73-78,80,82-83,86-87,92-93,95,97-102,108-110,118
+  s_2a68a1dd2c87d4::t_a2092e959fe66b 64-67
+  s_3828c8fbf7b345::t_c42068f3e60969 14,16-18,20,27,30,34-42,48,50,53-55,58-60,69-70,72,79,81,84-85,88-91,94,96,103-107,111-117
+tests/test_desktop_files.py
+  s_3828c8fbf7b345::t_ba14399ddca53d 253-265
+docs/desktop-file-search.md
+  s_3828c8fbf7b345::t_9790bddfab34c5 22,32-41
+tests/test_file_discovery.py
+  s_2a68a1dd2c87d4::t_a2092e959fe66b 1-118,123-139
+  s_3828c8fbf7b345::t_a9bff4a66cf813 119-122
+cartograph/cli.py
+  s_2a68a1dd2c87d4::t_2c0a112aaf7e1b 1276-1284
+cartograph/desktop.py
+  s_2a68a1dd2c87d4::t_64135fd0ec3b9a 35-40,134-145
+cartograph/viz/files.html
+  s_2a68a1dd2c87d4::t_046a85157da5e2 3-4,11-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ddac518bb894a22485899a2e814b1d5fd633633",
+  "prompts": {},
+  "sessions": {
+    "s_2a68a1dd2c87d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277c5-9ba0-7110-ae6d-f2a1d5b06d2b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    },
+    "s_3828c8fbf7b345": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a277c5-9ba0-7110-ae6d-f2a1d5b06d2b",
+        "model": "unknown"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
