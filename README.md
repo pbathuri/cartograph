@@ -18,7 +18,7 @@ memory of what you decided.
 
 `pip install "cartograph__v1[docs]"` · nothing leaves your machine · no LLM needed to build it
 
-[Quickstart](#quickstart) · [Why not grep?](#why-not-claudemd-built-in-memory-or-grep) · [Works with](#works-with) ·
+[Quickstart](#quickstart) · [Upgrade & verify](docs/upgrade-existing-installation.md) · [Why not grep?](#why-not-claudemd-built-in-memory-or-grep) · [Works with](#works-with) ·
 [Benchmarks](#benchmarks) · [Compared](#how-it-compares) · [Use cases](#use-cases) · [Atlas](#the-atlas)
 
 </div>
@@ -27,6 +27,18 @@ memory of what you decided.
 
 <sub>That's <code>carto demo</code>: a synthetic lab, start to finish, in under a second. Try it right after installing.</sub>
 
+
+## Existing users: upgrade and verify
+
+Already using Cartograph, or unsure whether an installation/download is complete? Give your agent the
+[existing-installation upgrade and verification prompt](docs/upgrade-existing-installation.md).
+Review its authorization paragraph, then paste the full prompt into your agent or attach the file as its task.
+
+The guide covers environment repair, verified backups, missing text and embeddings, source exclusions,
+measured GPU/CPU tuning, desktop search, real MCP connections, skill workflows and final acceptance checks.
+It preserves existing work and requires checking the latest stable release rather than assuming a fixed
+version. Powerful hardware is tuned using measurements; optional recording, remote access and destructive
+changes retain separate authorization boundaries.
 
 ## Sources, document context and visibility (2.2)
 
