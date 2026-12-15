@@ -138,3 +138,18 @@ def test_declared_plan_is_not_pretending_to_be_this_week(tmp_path):
     data = constellation(store, now=T0)
     assert any(c["title"].startswith("Capstone") for c in data["held"])
     assert all(not c["title"].startswith("Capstone") for c in data["warm"])
+
+
+def test_one_afternoon_with_many_files_does_not_stay_committed(tmp_path):
+    store = Store(tmp_path / "g.sqlite")
+    sync(store, [
+        _row(1, 0, "Swept the diode multiplier in LTspice and saved the plots.",
+             ["Diode Multiplier"],
+             ["Draft4.asc", "Lab4.raw", "Lab4.asc", "Lab4.log"]),
+    ], now=T0)
+    fresh = constellation(store, now=T0)
+    assert all(c["title"] != "Diode Multiplier" for c in fresh["warm"])
+    assert any(c["title"] == "Diode Multiplier" for c in fresh["sparks"])
+    later = constellation(store, now=T0 + 40 * DAY)
+    assert all(c["title"] != "Diode Multiplier" for c in later["warm"])
+    assert any(c["title"] == "Diode Multiplier" for c in later["resting"])

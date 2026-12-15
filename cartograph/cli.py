@@ -472,6 +472,7 @@ def init(
     roots: list[str] = typer.Option(None, "--root", help="Folder(s) to ingest. Repeatable."),
     field: list[str] = typer.Option(None, "--field", help="Your domain(s), e.g. ml_experiment. Repeatable."),
     yes: bool = typer.Option(False, "--yes", help="Non-interactive: accept defaults / provided flags."),
+    desktop_shortcut: bool = typer.Option(True, "--desktop-shortcut/--no-desktop-shortcut"),
 ) -> None:
     """Set up your workspace + config (interactive). Safe to re-run."""
     cfg = load_config()
@@ -498,6 +499,12 @@ def init(
     p = save_config(cfg)
     _store()  # create schema
     console.print(f"\n[green]✓ workspace ready[/green]  config: {p}")
+    if desktop_shortcut:
+        from .desktop import install_shortcut
+        try:
+            console.print(f"  desktop launcher: {install_shortcut()}")
+        except (OSError, ValueError) as exc:
+            console.print(f"[yellow]Desktop shortcut not installed: {exc}[/yellow]")
     if cfg.roots:
         console.print(f"  roots: {', '.join(cfg.roots)}")
         console.print("  next: [bold]carto ingest[/bold]  (uses your configured roots)")
@@ -1264,6 +1271,38 @@ def mcp_server(read_only: bool = typer.Option(False, "--read-only",
     """Run the MCP server (stdio) so Claude Code / Cursor / Codex / any MCP client can query your graph."""
     from .mcp_server import serve
     serve(read_only_mode=read_only)
+
+
+@app.command()
+def audit_files(root: list[Path] = typer.Option(None, "--root"),
+                max_files: int = typer.Option(500000, "--max-files", min=1),
+                max_seconds: float = typer.Option(90, "--max-seconds", min=1)) -> None:
+    """Read-only metadata audit of user-file coverage; never ingests or prunes."""
+    from .file_coverage import audit_files as audit
+    console.print_json(data=audit(_store(read_only=True), root, max_files=max_files, max_seconds=max_seconds))
+
+
+@app.command()
+def files(no_open: bool = typer.Option(False, "--no-open")) -> None:
+    """Open the simple local file-search app (read-only graph access)."""
+    from .desktop import launch
+    console.print(launch(open_browser=not no_open))
+
+
+@app.command()
+def desktop_shortcut(remove: bool = typer.Option(False, "--remove"),
+                     desktop: Path = typer.Option(None, "--desktop")) -> None:
+    """Install or remove only the owned macOS Cartograph desktop launcher."""
+    from .desktop import install_shortcut, remove_shortcut
+    try:
+        if remove:
+            remove_shortcut(desktop)
+            console.print("Removed Cartograph launcher; files and graph were not changed.")
+        else:
+            console.print(str(install_shortcut(desktop)))
+    except (OSError, ValueError) as exc:
+        console.print(str(exc))
+        raise typer.Exit(1)
 
 
 @app.command()

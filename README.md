@@ -566,3 +566,7 @@ skill version. New errors, stale evidence or changed instructions block a boost.
 Descriptor-protected evaluation/intake and artifact-backed completion require POSIX
 filesystem capabilities; unsupported platforms fail closed. See the workflow docs
 for the available read/start paths and explicit limitations.
+
+## Desktop file search
+
+Run `carto files` for a simple local search box with saved-text previews and macOS Open, Quick Look and Reveal in Folder actions. `carto init` creates a macOS **Cartograph.app** desktop launcher automatically; opt out with `--no-desktop-shortcut`. Existing users can install it with `carto desktop-shortcut`. No graph rebuild or file reorganization is required. See [desktop file search](docs/desktop-file-search.md) for platform support, safety and limitations.

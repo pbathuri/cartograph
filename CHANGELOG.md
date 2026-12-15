@@ -2,6 +2,15 @@
 
 All notable changes to Cartograph (`cartograph__v1`) are documented here. Versioning is semantic.
 
+## [2.3.0] — 2026-12-14
+
+- Add `carto files`: a local file-oriented search interface with saved-text previews, indexed-copy grouping and explicit macOS Open, Quick Look and Reveal actions. Imported or unavailable originals retain saved previews with native actions disabled.
+- Add an owned macOS desktop launcher and `carto desktop-shortcut`, with collision checks, reversible upgrades and service reuse bound to the full installed Python build, UI, interpreter and workspace.
+- Add `carto audit-files` for bounded metadata-only file coverage and on-demand current-byte duplicate checks among selected results. Filename-based version families remain tentative; no authoritative latest version, merging, deletion or whole-library census is claimed.
+- Integrate source exclusions across desktop search, saved previews, comparisons and actions. Keep physical coverage reporting separate from exclusions, and use portable path/descriptor identity checks for current-byte comparisons.
+- Fix activity-state inference: many files from one afternoon do not imply sustained commitment, and old single-session work can become resting.
+- Preserve graph, source and SP records: these discovery features do not ingest, prune, move or reorganize files. Native actions and launcher support remain macOS-only; Finder double-click/reboot validation is explicitly separate from automated tests.
+
 ## [2.2.0] — 2026-12-14
 
 - Fix a first-use skill-journal race where concurrent requests could read an uncommitted schema; serialized writes still recheck idempotent replay.
