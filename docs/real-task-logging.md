@@ -78,3 +78,23 @@ Artifact-backed task success currently requires POSIX descriptor-pinned file
 access (Linux/macOS). On unsupported platforms, task start/read/link and honest
 no-artifact failed/abandoned closure remain available; artifact observations fail
 explicitly rather than bypassing their path-safety requirements.
+
+The `attention` section exposes at most 20 open/unknown task IDs and 20 linked
+skill runs needing inspection, with independent omission counts. Task entries
+include captured evidence freshness states and truncation counts over at most 50
+chunks. Skill entries include the recorded skill ID/version and observed lifecycle
+stage, or explicitly unavailable pins. These references support `task_read` and
+`skill_run`; they do not close tasks, check installed skill bytes, revalidate source
+files, authenticate a recorded pin, or establish that a reported outcome passed.
+Goals, source bodies and skill instructions are omitted. A partial packet alone
+does not place a finished task on the task attention list.
+
+Noncompact task-context completeness receipts include bounded `follow_up`
+suggestions: retrieve missing candidate types in the same actual scope with a larger budget or bounded targeted query, validate
+changed/unavailable cited sources, and expand a truncated source using its exact
+saved handle and hash precondition. At most three suggestions are returned;
+compact receipts omit them to preserve strict token budgets. Suggestions never
+execute tools or authorize writes. Agents must judge task relevance and verify
+actual test execution; merely receiving every evidence type is insufficient.
+
+If skill-journal reading fails, attention explicitly marks it unavailable and uses null skill entries/omission count rather than presenting an empty successful result. Real captured freshness labels (`current`, `changed`, `unavailable`, `unverified`) remain distinct.

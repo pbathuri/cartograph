@@ -1289,6 +1289,17 @@ def files(no_open: bool = typer.Option(False, "--no-open")) -> None:
     console.print(launch(open_browser=not no_open))
 
 
+@app.command("files-search")
+def files_search(query: str, file_type: str = typer.Option("all", "--type", help="all | pdf | word | presentations | spreadsheets | images | code | text"),
+                 semantic: bool = typer.Option(True, "--semantic/--keyword"),
+                 local_assistant: bool = typer.Option(True, "--local-assistant/--no-local-assistant"),
+                 limit: int = typer.Option(20, "--limit", min=1, max=100)) -> None:
+    """Find indexed files with local assistance and cited project connections; no file actions."""
+    from .file_search import search_for_agents
+    console.print_json(data=search_for_agents(_store(read_only=True), query, semantic=semantic,
+                                            local_assistant=local_assistant, limit=limit, file_type=file_type))
+
+
 @app.command()
 def desktop_shortcut(remove: bool = typer.Option(False, "--remove"),
                      desktop: Path = typer.Option(None, "--desktop")) -> None:
