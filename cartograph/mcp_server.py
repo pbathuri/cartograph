@@ -42,6 +42,10 @@ def _d(schema: dict, description: str, **extra) -> dict:
 
 
 TOOLS = [
+    {"name": "library_search", "description": "Find existing indexed files using literal, keyword and vector search, optional bounded local LLM query expansion/reranking, and stored project connections. Local inference/cache only; never moves files or writes graph records. Assistant suggestions and shared references are not dependencies or verified freshness.",
+     "schema": _obj({"query": _STR, "semantic": {"type": "boolean"}, "local_assistant": {"type": "boolean"},
+                     "file_type": _d(_STR, "File kind, e.g. pdf for PDFs only.", enum=["all", "pdf", "word", "presentations", "spreadsheets", "images", "code", "text"]),
+                     "limit": _d(_INT, "Maximum ranked files.", minimum=1, maximum=100)}, ("query",))},
     {"name": "library_files", "description": "Browse indexed source filenames by project, filename or format. Excluded and hidden sources are omitted. No file contents or writes. Use task_context for cited evidence.",
      "schema": _obj({"project_id": _INT, "query": _STR, "extension": _STR, "offset": _INT, "limit": _INT})},
     {"name": "library_context", "description": "Build portable cited context for a task from allowed sources. No upload, no automatic activation of document instructions. Exclusion controls apply; old chat history is not erased.",
@@ -443,7 +447,7 @@ def _dispatch(rid: Any, name: str, args: dict) -> str:
     then fails on stale finder caches, invalidate them and retry once instead of failing forever."""
     if read_only() and _BY_NAME.get(name, {}).get("writes"):
         return _resp(rid, error=f"{name} writes local state; this server runs read-only", code=-32602)
-    if name in {"library_files", "library_context", "skill_begin", "skill_record", "skill_run", "skill_runs", "skill_assess", "skill_assessments",
+    if name in {"library_search", "library_files", "library_context", "skill_begin", "skill_record", "skill_run", "skill_runs", "skill_assess", "skill_assessments",
                 "handoff_create", "handoff_read", "handoff_resume", "alias_resolve", "alias_list",
                 "task_begin", "task_link_skill", "task_finish", "task_read", "task_runs", "workflow_health",
                 "skill_evaluate", "skill_effectiveness"}:
@@ -474,6 +478,9 @@ def _run(rid: Any, name: str, args: dict) -> str:
 
 
 def _run_unfiltered(rid: Any, name: str, args: dict) -> str:
+    if name == "library_search":
+        from .file_search import search_for_agents
+        return _resp(rid, search_for_agents(Store(db_path(), read_only=True), **args))
     if name in ('library_files', 'library_context'):
         from .source_library import files_page, context_export
         store = Store(db_path(), read_only=True)

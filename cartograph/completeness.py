@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import json
 from pathlib import PurePath
 
 EVIDENCE_TYPES = ("source", "implementation", "tests")
@@ -28,6 +29,33 @@ def evidence_role(path: str, root: str) -> str:
     return "document"
 
 
+def follow_up(packet: dict, missing: list[str]) -> dict:
+    """Bounded suggestions from receipt metadata; never execute tools or grant authority."""
+    actions = []
+    if missing:
+        actions.append({"reason": "missing_candidate_types", "tool": "task_context",
+                        "required_evidence": missing,
+                        "instruction": "Use the same actual goal/project with these types and a larger context budget or bounded targeted query; inspect relevance before repeating."})
+    chunks = packet.get("chunks", [])
+    stale = any(c.get("source_freshness", {}).get("state") in {"stale", "changed", "missing", "unavailable", "unverified"}
+                for c in chunks)
+    if stale:
+        actions.append({"reason": "source_needs_validation",
+                        "instruction": "Validate the cited source before relying on it; retain archived evidence as historical."})
+    # Exact handles come from internally assembled evidence; never invent IDs or
+    # drop version/hash preconditions when suggesting expansion.
+    for chunk in chunks:
+        handle = chunk.get("expand_with")
+        if chunk.get("text_truncated") and isinstance(handle, dict) and handle.get("tool") in {
+                "expand_evidence", "expand_source_snapshot"}:
+            if len(json.dumps(handle)) <= 2000:
+                actions.append({"reason": "truncated_evidence", "expand_with": dict(handle)})
+                break
+    return {"actions": actions[:3], "action_limit": 3,
+            "automatic_execution": False,
+            "semantics": "suggestions_not_task_failure_or_authorization; relevance_and_tests_require_verification"}
+
+
 def task_receipt(packet: dict, considered: dict, required: list[str], *, compact: bool = False) -> dict:
     returned = {key: len(packet.get(key, [])) for key in considered}
     omitted = {key: max(0, count-returned[key]) for key, count in considered.items()}
@@ -52,4 +80,11 @@ def task_receipt(packet: dict, considered: dict, required: list[str], *, compact
                    omitted=omitted, required_candidate_types=required, found_candidate_types=sorted(found),
                    requirements_check="types_only_not_relevance_or_test_execution",
                    limitation="Candidate counts are not total matches. Use structured queries for scoped inventories.")
+        candidate = dict(out, follow_up=follow_up(packet, missing))
+        budget = packet.get("max_tokens")
+        # Optional guidance must fit in spare room; never evict source/test
+        # evidence merely to add suggestions. Reserve space for token-count digits.
+        if (not isinstance(budget, int) or budget <= 0 or
+                len(json.dumps(dict(packet, completeness=candidate))) <= budget * 4 - 32):
+            out = candidate
     return out

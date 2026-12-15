@@ -172,3 +172,72 @@ def test_nightly_health_step_keeps_unavailable_explicit(monkeypatch):
     assert not result['steps']['workflow_health']['ok']
     assert result['steps']['workflow_health']['result']['total_tasks'] is None
     assert 'workflow_health incomplete' in result['steps']['workflow_health']['error']
+
+
+def test_attention_exposes_open_ids_and_exact_pins_without_source_text(history):
+    before = snapshot()
+    result = workflow_health(limit=6)
+    attention = result['attention']
+    assert {t['task_id'] for t in attention['tasks']} == {'0', '4'}
+    assert all(t['captured_context_status'] == 'partial' for t in attention['tasks'])
+    assert {s['run_id'] for s in attention['skills']} == {'failed', 'pending', 'missing'}
+    assert all(s['pin_state'] == 'unavailable' for s in attention['skills'])
+    assert attention['source_observation'] == 'captured_at_task_start_not_current_validation'
+    assert 'PRIVATE' not in json.dumps(attention)
+    assert snapshot() == before
+
+
+def test_attention_records_pinned_version_and_historical_staleness_without_live_reads(history):
+    db = T._connect(True)
+    T._event(db, '4', 'skill_linked', run_id='pending', skill_id='exact-id', version='exact-version')
+    db.execute('INSERT INTO tasks VALUES(?,?)', ('new', json.dumps({'context': {'completeness': {'status': 'partial'},
+                   'chunks': [{'text': 'PRIVATE BODY', 'source_freshness': {'state': 'changed'}, 'text_truncated': True}]}})))
+    T._event(db, 'new', 'started')
+    db.commit()
+    db.close()
+    before = snapshot()
+    result = workflow_health(limit=7)
+    item = next(s for s in result['attention']['skills'] if s['skill_id'] == 'exact-id')
+    assert item['version'] == 'exact-version' and item['stage'] == 'instructions_delivered'
+    task = next(t for t in result['attention']['tasks'] if t['task_id'] == 'new')
+    assert task['captured_evidence']['freshness_states'] == {'changed': 1}
+    assert task['captured_evidence']['truncated_chunks'] == 1
+    assert 'PRIVATE' not in json.dumps(result)
+    assert snapshot() == before
+
+
+def test_attention_has_independent_hard_output_bounds():
+    db = T._connect(True)
+    for i in range(25):
+        tid = str(i)
+        db.execute('INSERT INTO tasks VALUES(?,?)', (tid, json.dumps({'context': {'chunks': []}})))
+        T._event(db, tid, 'started')
+        T._event(db, tid, 'skill_linked', run_id='missing-' + tid)
+    db.commit()
+    db.close()
+    result = workflow_health(limit=25)
+    assert len(result['attention']['tasks']) == len(result['attention']['skills']) == 20
+    assert result['attention']['omitted_tasks'] == result['attention']['omitted_skills'] == 5
+
+
+def test_attention_skill_read_failure_is_unknown_not_empty_success(history, monkeypatch):
+    monkeypatch.setattr(S, '_connect', lambda: (_ for _ in ()).throw(PermissionError('blocked')))
+    result = workflow_health(limit=6)
+    assert result['task_states']['open'] == 2
+    assert result['attention']['skill_journal_status'] == 'unavailable'
+    assert result['attention']['skills'] is None
+    assert result['attention']['omitted_skills'] is None
+    assert result['attention']['skill_journal_error'] == 'blocked'
+    assert result['linked_skills']['unavailable'] == 4
+
+
+@pytest.mark.parametrize('freshness', ['current', 'changed', 'unavailable', 'unverified'])
+def test_attention_retains_real_source_freshness_states(freshness):
+    db = T._connect(True)
+    db.execute('INSERT INTO tasks VALUES(?,?)', ('t', json.dumps({'context': {'chunks': [
+        {'source_freshness': {'state': freshness}}]}})))
+    T._event(db, 't', 'started')
+    db.commit()
+    db.close()
+    result = workflow_health()
+    assert result['attention']['tasks'][0]['captured_evidence']['freshness_states'] == {freshness: 1}

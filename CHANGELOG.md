@@ -2,6 +2,15 @@
 
 All notable changes to Cartograph (`cartograph__v1`) are documented here. Versioning is semantic.
 
+## [2.4.0] — 2026-12-15
+
+- Add `library_search` MCP and `carto files-search`, sharing desktop file retrieval, citations and bounded stored project connections.
+- Add plain-language file-type filters, including PDFs only, across desktop, CLI and MCP. Apply type and source-policy constraints before lexical result limits and local-model inputs.
+- Add optional local Ollama query expansion and constrained reranking of existing file IDs, with revision-aware caching, local-model verification, timeouts and power-aware fallback. No model download or service installation runs automatically.
+- Keep exact filenames on a deterministic fast path. Retain standard search when local inference is unavailable; no general speed or retrieval-quality improvement is claimed.
+- Add bounded actionable context follow-ups and read-only unresolved-task and skill-pin visibility. Retain historical evidence and never automatically close tasks.
+- Preserve graph records, imported SP identities, source controls and embedding checkpoints. No sorting, renaming, pruning or dependency inference is performed.
+
 ## [2.3.0] — 2026-12-14
 
 - Add `carto files`: a local file-oriented search interface with saved-text previews, indexed-copy grouping and explicit macOS Open, Quick Look and Reveal actions. Imported or unavailable originals retain saved previews with native actions disabled.

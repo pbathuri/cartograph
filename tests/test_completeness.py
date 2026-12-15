@@ -101,3 +101,47 @@ def test_implementation_requirement_finds_code_even_when_main_ranker_misses_it(t
     assert out['chunks'][0]['evidence_role']=='implementation'
     assert out['chunks'][0]['cite']==str(tmp_path/'logic.py')+':L1'
     assert out['completeness']['missing_candidate_types']==[]
+
+
+def test_follow_up_preserves_exact_snapshot_handle_and_does_not_invent_dependency():
+    handle = {'tool': 'expand_source_snapshot', 'snapshot_id': 7, 'ordinal': 2,
+              'project': 'alpha', 'expected_source_hash': 'pinned-hash'}
+    packet = {'chunks': [{'evidence_role': 'document', 'text_truncated': True,
+                          'source_freshness': {'state': 'changed'}, 'expand_with': handle}]}
+    r = task_receipt(packet, {'chunks': 1}, ['implementation', 'tests'])
+    actions = r['follow_up']['actions']
+    assert len(actions) == 3
+    assert actions[0]['required_evidence'] == ['implementation', 'tests']
+    assert actions[1]['reason'] == 'source_needs_validation'
+    assert actions[2]['expand_with'] == handle
+    assert actions[2]['expand_with'] is not handle
+    assert not r['follow_up']['automatic_execution']
+    assert 'follow_up' not in task_receipt(packet, {'chunks': 1}, ['tests'], compact=True)
+
+
+def test_follow_up_does_not_execute_or_forward_unrecognized_tool_handles():
+    from cartograph.completeness import follow_up
+    for handle in ({'tool': 'shell', 'command': 'unsafe'},
+                   {'tool': 'expand_evidence', 'project': 'x' * 3000}, None):
+        result = follow_up({'chunks': [{'text_truncated': True, 'expand_with': handle}]}, [])
+        assert result['actions'] == []
+    assert follow_up({'chunks': []}, [])['actions'] == []
+
+
+def test_missing_type_follow_up_requests_additional_search_or_budget():
+    r = task_receipt({'chunks': []}, {'chunks': 10}, ['tests'])
+    action = r['follow_up']['actions'][0]
+    assert action['tool'] == 'task_context'
+    assert action['required_evidence'] == ['tests']
+    assert 'larger context budget' in action['instruction']
+    assert 'bounded targeted query' in action['instruction']
+
+
+def test_follow_up_does_not_displace_small_budget_evidence():
+    packet = {"max_tokens": 250, "chunks": [{"evidence_role": "implementation",
+              "text": "x" * 450, "text_truncated": True,
+              "expand_with": {"tool": "expand_evidence", "chunk_id": 7, "project": "p", "expected_file_hash": "h"}}]}
+    receipt = task_receipt(packet, {"chunks": 1}, ["implementation", "tests"])
+    assert "follow_up" not in receipt
+    assert receipt["missing_candidate_types"] == ["tests"]
+    assert packet["chunks"][0]["expand_with"]["expected_file_hash"] == "h"

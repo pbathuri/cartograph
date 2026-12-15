@@ -123,7 +123,9 @@ def make_server(port: int) -> ThreadingHTTPServer:
                     if not search_lock.acquire(blocking=False):
                         return self.send(409, {"error": "A search is finishing. Try again in a moment."})
                     try:
-                        result = search_files(store, q, secret, semantic=data.get("semantic", True) is True)
+                        result = search_files(store, q, secret, semantic=data.get("semantic", True) is True,
+                                              local_assistant=data.get("local_assistant", True) is True,
+                                              file_type=data.get("file_type", "all"))
                     finally:
                         search_lock.release()
                     return self.send(200, result)

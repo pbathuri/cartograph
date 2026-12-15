@@ -40,6 +40,18 @@ It preserves existing work and requires checking the latest stable release rathe
 version. Powerful hardware is tuned using measurements; optional recording, remote access and destructive
 changes retain separate authorization boundaries.
 
+## File search with local assistance
+
+```bash
+carto files
+carto files-search "corneal permeability" --type pdf
+carto files-search "report.pdf" --keyword
+```
+
+Choose **PDFs only**, Word documents, Presentations, Spreadsheets, Images, Code or Text & notes in the file-search app. The same filters are available through `library_search` in MCP; reconnect an existing client to load its updated schema. Results retain citations and label stored project links as discovery evidence.
+
+Optional local Ollama assistance can expand descriptions and rerank permitted file IDs. It requires an already installed local model and a configured loopback server; ordinary search remains available without either. See [local search setup and limits](docs/local-search.md). Graph records, files and index checkpoints remain unchanged by search.
+
 ## Sources, document context and visibility (2.2)
 
 Launch `carto viz` and open **Sources**. Browse files by project, name or format; keep **Hide in this view** separate from **Exclude from assistants**. Choose a folder, preview selected documents, then add them without pruning old records. PowerPoint slide text and speaker notes, Word, Excel, OpenDocument, PDFs, EPUB, HTML, CSV/TSV, text and code retain source citations. Images and unsupported binary formats need separate extraction or conversion.
