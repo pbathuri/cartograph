@@ -113,6 +113,9 @@ def _read(path, root, maximum):
 
 
 def _identity_matches(store, s):
+    from .source_library import excluded_paths
+    if s['file_path'] in excluded_paths(store.path):
+        return False
     with closing(_ro(store.path)) as c:
         r = c.execute('SELECT f.path,f.hash,p.id,p.name,p.path FROM files f JOIN projects p '
                       'ON p.id=f.project_id WHERE f.id=?', (s['file_id'],)).fetchone()
@@ -271,6 +274,9 @@ def expand_snapshot(store, snapshot_id: int, *, project: str, ordinal: int = 0,
         s = side.execute('SELECT id,file_id,project_id,project,project_path,file_path,base_hash,source_hash,created_at FROM snapshots WHERE id=? AND project=?', (snapshot_id, project)).fetchone()
         if s is None:
             raise ValueError('Snapshot not found in exact project scope')
+        from .source_library import excluded_paths
+        if s['file_path'] in excluded_paths(store.path):
+            raise ValueError('Source excluded from assistant context')
         if expected_source_hash is not None and expected_source_hash != s['source_hash']:
             raise ValueError('Snapshot source hash mismatch')
         if not side.execute('SELECT 1 FROM snapshot_chunks WHERE snapshot_id=? AND ordinal=?', (snapshot_id, ordinal)).fetchone():

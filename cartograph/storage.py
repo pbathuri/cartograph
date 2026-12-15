@@ -99,9 +99,10 @@ def _migrate(c: sqlite3.Connection) -> None:
 
 
 class Store:
-    def __init__(self, path: str | Path, read_only: bool = False, *, initialize: bool = True) -> None:
+    def __init__(self, path: str | Path, read_only: bool = False, *, initialize: bool = True, respect_exclusions: bool = True) -> None:
         self.path = Path(path)
         self.read_only = read_only
+        self.respect_exclusions = respect_exclusions
         if not initialize and not self.path.is_file():
             raise FileNotFoundError("Existing graph required when initialization is disabled")
         if not read_only and initialize:
@@ -121,6 +122,10 @@ class Store:
             conn.execute("PRAGMA journal_mode=WAL")
         conn.row_factory = sqlite3.Row
         try:
+            if self.read_only and self.respect_exclusions:
+                from .source_library import install_context_views
+                install_context_views(conn, self.path)
+                conn.commit()  # Finish temp-table setup before callers start a read transaction.
             yield conn
             if not self.read_only:
                 conn.commit()
@@ -271,6 +276,8 @@ class Store:
     def prune_files(self, project_id: int, keep_paths: set[str]) -> int:
         """Delete a project's ingested files that are not in `keep_paths` (deleted from disk, now ignored,
         or now part of a sub-project), with their chunks and mentions. Screen-capture files are kept."""
+        from .source_library import excluded_paths
+        keep_paths = keep_paths | excluded_paths(self.path)
         with self.cursor() as c:
             c.execute("BEGIN IMMEDIATE")
             if project_id in self._protected_projects(c):
@@ -316,6 +323,8 @@ class Store:
         with self.cursor() as c:
             rows = c.execute("SELECT id, path FROM projects WHERE path IS NOT NULL AND path != ''").fetchall()
         protected = self.protected_project_ids()
+        from .source_library import excluded_project_ids
+        protected |= excluded_project_ids(self.path)
         stale = [r["id"] for r in rows if self._under(r["path"], root)
                  and os.path.normcase(os.path.normpath(r["path"])) not in keep and r["id"] not in protected]
         for pid in stale:
@@ -329,6 +338,8 @@ class Store:
         with self.cursor() as c:
             rows = c.execute("SELECT id, name, path FROM projects").fetchall()
         protected = self.protected_project_ids()
+        from .source_library import excluded_project_ids
+        protected |= excluded_project_ids(self.path)
         stale = [r["id"] for r in rows
                  if r["name"] not in keep_names and r["path"]
                  and not any(self._under(r["path"], root) for root in roots) and r["id"] not in protected]

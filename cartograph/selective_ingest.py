@@ -71,7 +71,7 @@ def _observe(root, relative, root_identity, maximum, extract=False):
         digest = hashlib.sha1(raw).hexdigest()
         pairs = []
         if extract:
-            if relative.suffix.lower() != '.pdf':
+            if relative.suffix.lower() not in ingest.DOC_EXT:
                 try:
                     text = raw.decode('utf-8')
                 except UnicodeDecodeError as exc:
@@ -80,7 +80,7 @@ def _observe(root, relative, root_identity, maximum, extract=False):
                     raise ValueError('Selected text contains binary control characters')
                 if len(text) > MAX_CHARS:
                     raise ValueError('Selected file exceeds extracted character bound')
-            elif not raw.startswith(b'%PDF-'):
+            elif relative.suffix.lower() == '.pdf' and not raw.startswith(b'%PDF-'):
                 raise ValueError('Selected PDF has no PDF header')
             sections = ingest._sections(root / relative, ocr=False)
             observed = _observe(root, relative, root_identity, maximum)
@@ -163,7 +163,7 @@ def ingest_selected(store, *, project, root, paths, apply=False, max_file_bytes=
     root_identity = (root_info.st_dev, root_info.st_ino)
     if not isinstance(paths, list) or not 1 <= len(paths) <= 20:
         raise ValueError('paths must contain 1..20 canonical relative files')
-    allowed = ingest.TEXT_EXT | {'.pdf'}
+    allowed = ingest.TEXT_EXT | ingest.DOC_EXT
     for name in paths:
         if not isinstance(name, str) or not name or len(name) > 4096 or '\x00' in name:
             raise ValueError('Selected paths must be bounded nonempty strings')
@@ -171,7 +171,7 @@ def ingest_selected(store, *, project, root, paths, apply=False, max_file_bytes=
         if path.is_absolute() or '..' in path.parts or str(path) != name or not path.parts:
             raise ValueError('Selected paths must be canonical relative files')
         if path.suffix.lower() not in allowed and path.name.lower() not in ingest.TEXT_NAMES:
-            raise ValueError('Only source/text/notebook files and PDF documents are allowed; no raw data or archives')
+            raise ValueError('Only supported documents, source/text and notebooks are allowed; no raw data or arbitrary archives')
     if len(set(paths)) != len(paths):
         raise ValueError('Selected paths must be distinct')
     db_path = Path(store.path).absolute()
@@ -179,6 +179,10 @@ def ingest_selected(store, *, project, root, paths, apply=False, max_file_bytes=
         raise ValueError('Selective intake requires an existing initialized graph')
     if apply and store.read_only:
         raise ValueError('Cannot apply selective intake through a read-only Store')
+    from .source_library import excluded_paths
+    blocked = excluded_paths(store.path)
+    if any(str(root / name) in blocked for name in paths):
+        raise ValueError("Selected file excluded from assistant context; re-enable it before intake")
     items, total_bytes, total_chunks = [], 0, 0
     for name in paths:
         item = _observe(root, Path(name), root_identity, max_file_bytes, extract=True)
