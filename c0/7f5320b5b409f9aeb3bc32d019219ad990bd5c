@@ -1,0 +1,16 @@
+cartograph/desktop.py
+  h_ec613b3074a81b 187,218
+tests/test_desktop_files.py
+  h_ec613b3074a81b 300-317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c07f5320b5b409f9aeb3bc32d019219ad990bd5c",
+  "prompts": {},
+  "humans": {
+    "h_ec613b3074a81b": {
+      "author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
