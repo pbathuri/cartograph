@@ -1,0 +1,66 @@
+tests/test_local_search.py
+  s_c824f9e1cf06bf::t_3ab56d4c82b277 1-226
+pyproject.toml
+  s_832edd05219b1b::t_174db6395ac65b 8
+cartograph/completeness.py
+  s_832edd05219b1b::t_95ef3590188ff1 5,32-58,83-89
+README.md
+  s_832edd05219b1b::t_7822118674206c 43-53
+  s_832edd05219b1b::t_a79fc0d58aabf3 54
+cartograph/local_search.py
+  s_c824f9e1cf06bf::t_3ab56d4c82b277 1-285
+CHANGELOG.md
+  s_832edd05219b1b::t_174db6395ac65b 5-13
+server.json
+  s_832edd05219b1b::t_174db6395ac65b 11,17
+cartograph/__init__.py
+  s_832edd05219b1b::t_174db6395ac65b 4
+tests/test_completeness.py
+  s_832edd05219b1b::t_95ef3590188ff1 104-147
+docs/local-search.md
+  s_832edd05219b1b::t_174db6395ac65b 1-94
+cartograph/cli.py
+  s_c824f9e1cf06bf::t_a3135a0307df5a 1292-1302
+cartograph/desktop.py
+  s_c824f9e1cf06bf::t_a8086671844f02 126-128
+cartograph/file_search.py
+  s_c824f9e1cf06bf::t_928b5616a077cb 5,39-94,150-193,195-196,200-201,203,205-208,219-222,228-252,254,258-268,271-272,274,276,283-286,288-318,326-342,347-354,381-394
+cartograph/mcp_server.py
+  s_c824f9e1cf06bf::t_f2052f88a1e8d7 45-48,450,481-483
+cartograph/viz/files.html
+  s_c824f9e1cf06bf::t_b80eaeb975a9ba 2-3,10-12
+cartograph/workflow_health.py
+  s_c824f9e1cf06bf::t_0b4f8d0d56094a 15,30-34,70-90,99-100,107,118,121,130-139,145-146
+docs/real-task-logging.md
+  s_c824f9e1cf06bf::t_73d884d41859d9 81-100
+tests/test_file_type_filters.py
+  s_c824f9e1cf06bf::t_92a68d29378b46 1-120
+tests/test_local_search_integration.py
+  s_c824f9e1cf06bf::t_bb4cb6d4353a1e 1-251
+tests/test_workflow_health.py
+  s_c824f9e1cf06bf::t_bb79caf0d7a4c5 175-243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "992d5ec0259ba3a9779f9bdc836892d7739a200a",
+  "prompts": {},
+  "sessions": {
+    "s_832edd05219b1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "unknown"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    },
+    "s_c824f9e1cf06bf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24dbb-f425-7b30-8887-c3eab221ef1a",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
