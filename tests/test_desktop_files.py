@@ -3,6 +3,7 @@
 import hashlib
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import threading
@@ -41,7 +42,9 @@ def test_file_search_preview_and_graph_preservation(corpus):
     before = hashlib.sha256(db_path().read_bytes()).hexdigest()
     results = F.search_files(store, "budget.csv", "secret", semantic=False)
     first = results["groups"][0][0]
-    assert first["id"] == fid and first["available"] and first["can_open"]
+    assert first["id"] == fid and first["available"]
+    assert first["can_open"] == (F.sys.platform == "darwin")
+    assert first["can_reveal"] == (F.sys.platform == "darwin")
     assert F.preview(store, fid)["text"].startswith("previous assumptions")
     assert F.search_files(store, "portfolio allocation", "s", semantic=False)["groups"][0][0]["id"] == fid
     assert hashlib.sha256(db_path().read_bytes()).hexdigest() == before
@@ -196,7 +199,8 @@ def test_shortcut_install_repeat_upgrade_remove(tmp_path, monkeypatch):
     before = (target / "Contents/MacOS/Cartograph").read_bytes()
     assert D.install_shortcut(tmp_path) == target
     assert before == (target / "Contents/MacOS/Cartograph").read_bytes()
-    assert (target / "Contents/MacOS/Cartograph").stat().st_mode & 0o111
+    if os.name != "nt":
+        assert (target / "Contents/MacOS/Cartograph").stat().st_mode & 0o111
     monkeypatch.setattr(D, "ROOT", Path("/a path/with spaces"))
     D.install_shortcut(tmp_path)
     assert len(list(tmp_path.glob(".Cartograph-launcher-*.app"))) == 1
@@ -211,7 +215,10 @@ def test_shortcut_never_overwrites_user_work(tmp_path, monkeypatch, collision):
     if collision == "unrelated":
         target.mkdir()
     elif collision == "symlink":
-        target.symlink_to(tmp_path / "elsewhere")
+        try:
+            target.symlink_to(tmp_path / "elsewhere")
+        except OSError:
+            pytest.skip("Symlink creation unavailable on this host")
     else:
         D.install_shortcut(tmp_path)
         if collision == "modified":
@@ -263,3 +270,30 @@ def test_relation_endpoint_requires_auth_and_returns_verified_groups(server):
     code, body, _ = request(httpd, "POST", "/relations", {"ids": [a, b]}, auth)
     assert code == 200 and json.loads(body)["exact_duplicate_groups"] == [[a, b]]
     assert request(httpd, "POST", "/relations", {"ids": list(range(31))}, auth)[0] == 400
+
+
+def test_source_exclusions_block_stale_results_and_writer_callers(corpus):
+    from cartograph.source_library import set_preference
+    from cartograph.file_relations import inspect_relations
+
+    store, add = corpus
+    fid, path = add('private-notes.txt', 'secretquasar research')
+    token = F.action_token(fid, F.identity(str(path)), 's')
+    set_preference(store, fid, excluded=True)
+    writer = Store(store.path, initialize=False)
+    assert F.search_files(writer, 'private-notes.txt', 's', semantic=False)['groups'] == []
+    for operation in [lambda: F.preview(writer, fid), lambda: inspect_relations(writer, [fid]),
+                      lambda: F.perform_action(writer, fid, 'open', token, 's')]:
+        with pytest.raises(ValueError, match='no longer exists'):
+            operation()
+    with writer.cursor() as db:
+        assert db.execute('SELECT count(*) FROM files WHERE id=?',(fid,)).fetchone()[0] == 1
+
+
+def test_service_identity_tracks_shared_retrieval_code(monkeypatch):
+    from cartograph import capabilities
+
+    monkeypatch.setattr(capabilities, 'source_fingerprint', lambda: 'old-retrieval')
+    old = D.service_id()
+    monkeypatch.setattr(capabilities, 'source_fingerprint', lambda: 'new-exclusion-logic')
+    assert old != D.service_id()

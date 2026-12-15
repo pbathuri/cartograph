@@ -23,7 +23,7 @@ Groups share the stored indexed fingerprint among returned candidates. They are 
 
 ## Preservation and security
 
-The app opens the graph with SQLite `mode=ro`; no ingestion, pruning, graph rebuild, source repair, file moves or deduplication occurs. Its UI and preview render source content as text. The service binds only to127.0.0.1 on8790–8809, checks exact Host and same-origin browser requests, requires a process-local token for searches/previews/actions, and has no remote assets or telemetry. Existing Atlas services and index builders are untouched. There is no new dependency.
+The app opens the graph with SQLite `mode=ro`; no ingestion, pruning, graph rebuild, source repair, file moves or deduplication occurs. Its UI and preview render source content as text. The service binds only to127.0.0.1 on8790–8809, checks exact Host and same-origin browser requests, requires a process-local token for searches/previews/actions, and has no remote assets or telemetry. Existing Atlas services and index builders are untouched. Service reuse checks all installed Python sources, the UI, interpreter and installation path so a launcher does not reuse stale exclusion logic. Current source exclusions from the Sources page also apply to desktop search, preview and comparison, including if the file was excluded after a result was shown. There is no new dependency.
 
 ## Validation and release
 
@@ -39,3 +39,7 @@ This first stage does not inventory or ingest the entire laptop. Broader ingesti
 After a search, **Check copies & versions** examines at most30 results,16MiB per local file,64MiB total and a5-second cooperative deadline. It skips symlinks, sparse/placeholder-like files and unavailable originals. Current-byte SHA256 equality is checked with before/after stat observations. Verified duplicate groups require multiple distinct stored paths. Files exceeding limits remain explicitly unverified; this is not a whole-library duplicate census. A local race between path checks and open is not fully eliminated, and a blocking filesystem read can exceed the cooperative deadline.
 
 Possible version families share a conservatively normalized filename within the same indexed project. Suffixes such as v2, revision3, draft, final and copy are hints only. The UI never declares an authoritative/latest version or changes original files. Matches in separate projects are not grouped into revision families. No relationships are persisted to the graph by these checks.
+
+The metadata audit counts retained physical records independently of assistant exclusions. Explicitly excluded paths are reported as exclusions instead of false ingestion gaps.
+
+The stored-filename lookup is also capped by the requested file/time budget. When that lookup is incomplete, unmatched files are marked `inventory_lookup_incomplete`, not asserted absent; the inventory ratio is withheld. The time bound remains cooperative rather than a guarantee against blocking filesystem calls.

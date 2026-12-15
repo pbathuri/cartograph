@@ -451,9 +451,9 @@ def _derive(horizon: str, declared: int, obs: list, now: float, residue: str = "
         status = "folded" if age > 14 * DAY else ("spark" if len(days) <= 1 else "exploring")
     elif echoes and age < 21 * DAY:
         status = "echo"
-    elif age > 21 * DAY and len(days) >= 2:
+    elif age > 21 * DAY:
         status = "resting"
-    elif len(days) >= 8 or len(arts) >= 4:
+    elif len(days) >= 8:
         status = "committed"
     elif len(days) >= 2:
         status = "exploring"

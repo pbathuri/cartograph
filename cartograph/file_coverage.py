@@ -33,6 +33,11 @@ SECRET_NAMES = {".env", ".netrc", ".npmrc", "credentials", "id_rsa", "id_ed25519
 def audit_files(
     store: Store, roots: list[Path] | None = None, *, max_files: int = 500000, max_seconds: float = 90
 ) -> dict:
+    store = Store(store.path, read_only=True, respect_exclusions=False)
+    from .source_library import excluded_paths
+    blocked = excluded_paths(store.path)
+    started = time.monotonic()
+    inventory_complete = True
     cfg = load_config()
     configured = [Path(p).expanduser() for p in cfg.roots]
     shared = Path.home().parent / "Shared"
@@ -45,16 +50,19 @@ def audit_files(
     # Configured hidden roots remain explicit even when hidden directories under home are excluded.
     with store.cursor() as c:
         indexed = {}
-        for r in c.execute(
+        inventory_rows = c.execute(
             "SELECT f.path,f.size,f.mtime,EXISTS(SELECT 1 FROM chunks ch WHERE ch.file_id=f.id) text "
-            "FROM files f WHERE f.path LIKE '/%'"
-        ):
+            "FROM files f ORDER BY f.id LIMIT ?", (max(0, max_files) + 1,)
+        )
+        for number, r in enumerate(inventory_rows):
+            if number >= max_files or time.monotonic() - started > max_seconds:
+                inventory_complete = False
+                break
             indexed.setdefault(r["path"], []).append((r["size"], r["mtime"], bool(r["text"])))
         corpus = dict(
             files=c.execute("SELECT count(*) FROM files").fetchone()[0],
             chunks=c.execute("SELECT count(*) FROM chunks").fetchone()[0],
         )
-    started = time.monotonic()
     counts = Counter()
     exclusions = Counter()
     locations = {}
@@ -112,19 +120,22 @@ def audit_files(
                             ):
                                 exclusions["hidden_or_credential_files"] += 1
                                 continue
+                            if str(path) in blocked:
+                                exclusions["assistant_excluded_sources"] += 1
+                                continue
                             info = entry.stat(follow_symlinks=False)
                             ext = path.suffix.lower()
                             if ext not in TEXT_EXT | DOC_EXT and entry.name.lower() not in TEXT_NAMES:
                                 counts["unsupported_or_inventory_only"] += 1
                                 continue
-                            ceiling = (cfg.max_doc_mb if ext in DOC_EXT else cfg.max_file_mb) * 1024 * 1024
+                            ceiling = (cfg.max_doc_mb if ext in DOC_EXT else cfg.max_file_mb) * 1_000_000
                             if info.st_size > ceiling:
                                 counts["over_configured_size_limit"] += 1
                                 continue
                             counts["eligible_files"] += 1
                             matches = indexed.get(str(path), [])
                             if not matches:
-                                state = "not_in_graph"
+                                state = "not_in_graph" if inventory_complete else "inventory_lookup_incomplete"
                             elif not any(m[2] for m in matches):
                                 state = "inventory_without_text"
                             elif not any(
@@ -150,14 +161,15 @@ def audit_files(
     denominator = counts["eligible_files"]
     return {
         "scope": "accessible user-file metadata; not the entire filesystem",
-        "state": "partial" if bounded or counts["access_errors"] else "complete_within_declared_scope",
+        "state": "partial" if bounded or counts["access_errors"] or not inventory_complete else "complete_within_declared_scope",
         "roots": [str(p) for p in roots],
         "counts": dict(counts),
         "exclusions": dict(exclusions),
         "limits": {"max_files": max_files, "max_seconds": max_seconds, "reached": bounded},
+        "inventory_lookup_complete": inventory_complete,
         "elapsed_seconds": round(time.monotonic() - started, 2),
         "corpus": corpus,
-        "observed_inventory_ratio": (denominator - counts["not_in_graph"]) / denominator if denominator else None,
+        "observed_inventory_ratio": (denominator - counts["not_in_graph"]) / denominator if denominator and inventory_complete else None,
         "locations": {k: dict(v) for k, v in locations.items()},
         "sample_gaps": samples,
         "issues": issues,

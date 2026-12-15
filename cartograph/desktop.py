@@ -31,14 +31,10 @@ START_PORT = 8790
 
 
 def build_id() -> str:
-    h = hashlib.sha256()
-    for p in [
-        Path(__file__),
-        Path(__file__).with_name("file_search.py"),
-        Path(__file__).with_name("file_relations.py"),
-        Path(__file__).parent / "viz" / "files.html",
-    ]:
-        h.update(p.read_bytes())
+    from .capabilities import source_fingerprint
+    h = hashlib.sha256(source_fingerprint().encode())
+    h.update((str(ROOT) + "\0" + sys.executable).encode())
+    h.update((Path(__file__).parent / "viz" / "files.html").read_bytes())
     return h.hexdigest()[:20]
 
 

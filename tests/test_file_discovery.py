@@ -45,7 +45,11 @@ def test_metadata_audit_separates_coverage_and_never_mutates(corpus):
     add(".env", "secret", indexed=False)
     add("node_modules/ignore.js", indexed=False)
     add("Library/private.md", indexed=False)
-    (root / "alias").symlink_to(root / "current.md")
+    linked = True
+    try:
+        (root / "alias").symlink_to(root / "current.md")
+    except OSError:
+        linked = False
     before = hashlib.sha256(db_path().read_bytes()).hexdigest()
     report = audit_files(Store(db_path(), read_only=True), [root])
     assert report["counts"]["eligible_files"] == 4
@@ -58,7 +62,7 @@ def test_metadata_audit_separates_coverage_and_never_mutates(corpus):
         assert report["counts"][key] == 1
     assert report["counts"]["over_configured_size_limit"] == 1
     assert report["source_freshness"] == "metadata_only_not_content_verified"
-    assert report["exclusions"]["symlinks_not_followed"] == 1
+    assert report["exclusions"].get("symlinks_not_followed", 0) == int(linked)
     assert hashlib.sha256(db_path().read_bytes()).hexdigest() == before
 
 
@@ -122,8 +126,12 @@ def test_byte_verification_bounds_and_links(corpus):
 
     assert stable_hash(str(p), budget(1))[1] == "verification_budget_exceeded"
     link = root / "link.txt"
-    link.symlink_to(p)
-    assert stable_hash(str(link), budget(100))[0] is None
+    try:
+        link.symlink_to(p)
+    except OSError:
+        pass
+    else:
+        assert stable_hash(str(link), budget(100))[0] is None
     assert stable_hash("C:/Storage/file.pdf", budget(100))[0] is None
     with pytest.raises(ValueError):
         inspect_relations(store, [True])
@@ -137,3 +145,26 @@ def test_html_comparison_controls_and_safe_rendering():
     assert "api('/relations'" in html
     assert "innerHTML" not in html
     assert "history unverified" in html
+
+
+def test_coverage_retains_excluded_inventory_without_false_gaps(corpus):
+    from cartograph.source_library import set_preference
+
+    root, store, add = corpus
+    fid, _ = add('private.md')
+    set_preference(store, fid, excluded=True)
+    result = audit_files(Store(store.path, read_only=True), [root])
+    assert result['corpus']['files'] == 1
+    assert result['exclusions']['assistant_excluded_sources'] == 1
+    assert result['counts'].get('not_in_graph', 0) == 0
+
+
+def test_incomplete_inventory_never_claims_missing(corpus):
+    root, store, add = corpus
+    add('first.txt')
+    add('second.txt')
+    report = audit_files(store, [root], max_files=1)
+    assert report['state'] == 'partial'
+    assert report['inventory_lookup_complete'] is False
+    assert report['observed_inventory_ratio'] is None
+    assert report['counts'].get('not_in_graph', 0) == 0

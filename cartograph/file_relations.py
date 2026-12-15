@@ -9,6 +9,8 @@ import re
 import stat
 import time
 
+from .source_freshness import _same_file_binding
+
 
 def revision_key(path: str) -> str:
     name = Path(path.replace("\\", "/")).stem.casefold()
@@ -41,12 +43,7 @@ def stable_hash(raw: str, budget: dict) -> tuple[str | None, str]:
         fd = os.open(p, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
         with os.fdopen(fd, "rb") as stream:
             before = os.fstat(stream.fileno())
-            if not stat.S_ISREG(before.st_mode) or (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns) != (
-                before.st_dev,
-                before.st_ino,
-                before.st_size,
-                before.st_mtime_ns,
-            ):
+            if not stat.S_ISREG(before.st_mode) or not _same_file_binding(s, before):
                 return None, "changed_during_observation"
             digest = hashlib.sha256()
             while True:
@@ -65,7 +62,7 @@ def stable_hash(raw: str, budget: dict) -> tuple[str | None, str]:
             def attrs(v):
                 return (v.st_dev, v.st_ino, v.st_size, v.st_mtime_ns, v.st_ctime_ns)
 
-            if attrs(before) != attrs(after) or attrs(after) != attrs(now):
+            if attrs(before) != attrs(after) or attrs(s) != attrs(now) or not _same_file_binding(now, after):
                 return None, "changed_during_observation"
             return digest.hexdigest(), "current_bytes_verified"
     except OSError:

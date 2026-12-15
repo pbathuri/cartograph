@@ -64,6 +64,7 @@ def action_token(file_id: int, observation: dict | None, secret: str) -> str:
 
 
 def file_record(store: Store, file_id: int) -> dict:
+    store = Store(store.path, read_only=True)
     with store.cursor() as c:
         row = c.execute(
             "SELECT f.*, p.name project FROM files f LEFT JOIN projects p ON p.id=f.project_id WHERE f.id=?", (file_id,)
@@ -74,6 +75,7 @@ def file_record(store: Store, file_id: int) -> dict:
 
 
 def preview(store: Store, file_id: int) -> dict:
+    store = Store(store.path, read_only=True)
     row = file_record(store, file_id)
     with store.cursor() as c:
         chunks = c.execute(
@@ -88,6 +90,7 @@ def preview(store: Store, file_id: int) -> dict:
 
 
 def search_files(store: Store, query: str, secret: str, *, semantic: bool = True, limit: int = 30) -> dict:
+    store = Store(store.path, read_only=True)
     query = query.strip()
     if not query or len(query) > 500:
         raise ValueError("Enter a description or filename (up to 500 characters).")
@@ -154,7 +157,8 @@ def search_files(store: Store, query: str, secret: str, *, semantic: bool = True
                 snippet=row.get("snippet", ""),
                 fingerprint=row.get("hash") or None,
                 action_token=action_token(fid, observation, secret),
-                can_open=bool(observation and Path(observation["path"]).suffix.lower() in DOCUMENTS | CODE),
+                can_open=bool(observation and sys.platform == "darwin" and Path(observation["path"]).suffix.lower() in DOCUMENTS | CODE),
+                can_reveal=bool(observation and sys.platform == "darwin"),
                 can_quicklook=bool(
                     observation and sys.platform == "darwin" and Path(observation["path"]).suffix.lower() in DOCUMENTS
                 ),
