@@ -1,0 +1,21 @@
+cartograph/desktop.py
+  s_b788f52f431250::t_5649312167156a 248-249
+cartograph/file_search.py
+  s_b788f52f431250::t_4aace6e207ba26 8,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1599e48225a4dd298c8df7ef412a25bfdd127858",
+  "prompts": {},
+  "sessions": {
+    "s_b788f52f431250": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a277bb-389f-7011-aeb2-846572d2f018",
+        "model": "unknown"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
