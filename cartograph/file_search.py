@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
@@ -35,7 +36,7 @@ CODE = {".py", ".js", ".ts", ".json", ".yaml", ".yml", ".toml", ".c", ".cpp", ".
 
 
 def local_path(raw: str) -> Path | None:
-    if sys.platform != "win32" and PureWindowsPath(raw).drive:
+    if os.name != "nt" and PureWindowsPath(raw).drive:
         return None
     p = Path(raw).expanduser()
     if not p.is_absolute():

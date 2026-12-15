@@ -245,8 +245,8 @@ def _owned(path: Path) -> dict:
         if manifest["application"] != APP_ID:
             raise ValueError("Not a Cartograph-owned launcher.")
         expected = set(manifest["files"]) | {"cartograph-launcher.json"}
-        actual = {str(p.relative_to(path)) for p in path.rglob("*") if p.is_file()}
-        directories = {str(p.relative_to(path)) for p in path.rglob("*") if p.is_dir()}
+        actual = {p.relative_to(path).as_posix() for p in path.rglob("*") if p.is_file()}
+        directories = {p.relative_to(path).as_posix() for p in path.rglob("*") if p.is_dir()}
         if (
             actual != expected
             or directories != {"Contents", "Contents/MacOS"}
