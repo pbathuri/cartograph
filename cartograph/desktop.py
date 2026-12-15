@@ -32,7 +32,12 @@ START_PORT = 8790
 
 def build_id() -> str:
     h = hashlib.sha256()
-    for p in [Path(__file__), Path(__file__).with_name("file_search.py"), Path(__file__).parent / "viz" / "files.html"]:
+    for p in [
+        Path(__file__),
+        Path(__file__).with_name("file_search.py"),
+        Path(__file__).with_name("file_relations.py"),
+        Path(__file__).parent / "viz" / "files.html",
+    ]:
         h.update(p.read_bytes())
     return h.hexdigest()[:20]
 
@@ -126,6 +131,18 @@ def make_server(port: int) -> ThreadingHTTPServer:
                     finally:
                         search_lock.release()
                     return self.send(200, result)
+                if self.path == "/relations":
+                    from .file_relations import inspect_relations
+
+                    ids = data.get("ids")
+                    if not isinstance(ids, list):
+                        raise ValueError("Choose files from the search results.")
+                    if not search_lock.acquire(blocking=False):
+                        return self.send(409, {"error": "A search or comparison is finishing. Try again shortly."})
+                    try:
+                        return self.send(200, inspect_relations(store, ids))
+                    finally:
+                        search_lock.release()
                 if self.path in {"/preview", "/action"}:
                     fid = data.get("id")
                     if not isinstance(fid, int) or isinstance(fid, bool):

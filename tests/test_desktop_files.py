@@ -250,3 +250,16 @@ def test_exact_filename_survives_candidate_limit(corpus):
         add(f"budget.csv notes/{i}.txt")
     fid, _ = add("budget.csv")
     assert F.search_files(store, "budget.csv", "s", semantic=False)["groups"][0][0]["id"] == fid
+
+
+def test_relation_endpoint_requires_auth_and_returns_verified_groups(server):
+    httpd, (store, add) = server
+    a, _ = add("sample v1.txt", "identical")
+    b, _ = add("sample v2.txt", "identical")
+    page = request(httpd, "GET", "/")[1]
+    token = re.search("const session='([^']+)'", page).group(1)
+    auth = {"Content-Type": "application/json", "X-Carto-Session": token}
+    assert request(httpd, "POST", "/relations", {"ids": [a, b]})[0] == 403
+    code, body, _ = request(httpd, "POST", "/relations", {"ids": [a, b]}, auth)
+    assert code == 200 and json.loads(body)["exact_duplicate_groups"] == [[a, b]]
+    assert request(httpd, "POST", "/relations", {"ids": list(range(31))}, auth)[0] == 400

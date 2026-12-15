@@ -1274,6 +1274,15 @@ def mcp_server(read_only: bool = typer.Option(False, "--read-only",
 
 
 @app.command()
+def audit_files(root: list[Path] = typer.Option(None, "--root"),
+                max_files: int = typer.Option(500000, "--max-files", min=1),
+                max_seconds: float = typer.Option(90, "--max-seconds", min=1)) -> None:
+    """Read-only metadata audit of user-file coverage; never ingests or prunes."""
+    from .file_coverage import audit_files as audit
+    console.print_json(data=audit(_store(read_only=True), root, max_files=max_files, max_seconds=max_seconds))
+
+
+@app.command()
 def files(no_open: bool = typer.Option(False, "--no-open")) -> None:
     """Open the simple local file-search app (read-only graph access)."""
     from .desktop import launch
