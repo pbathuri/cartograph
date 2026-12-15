@@ -1,0 +1,61 @@
+cartograph/__init__.py
+  s_b788f52f431250::t_25fed4cbc2d6e5 4
+server.json
+  s_b788f52f431250::t_25fed4cbc2d6e5 11,17
+CHANGELOG.md
+  s_b788f52f431250::t_25fed4cbc2d6e5 5-15
+pyproject.toml
+  s_b788f52f431250::t_25fed4cbc2d6e5 8
+README.md
+  s_b788f52f431250::t_25fed4cbc2d6e5 30-39
+cartograph/coverage.py
+  s_b788f52f431250::t_96888e844920ea 62
+cartograph/documents.py
+  s_b788f52f431250::t_ae59641c310bc4 17,202-215,219-249,251,348-366,373-379
+cartograph/entities.py
+  s_b788f52f431250::t_1d23fa1ba9891b 401,418
+cartograph/graph_queries.py
+  s_b788f52f431250::t_ece5d2119b64e7 78-79
+cartograph/ingest.py
+  s_b788f52f431250::t_9896e97b17e82e 24,332-333,357-358,366
+cartograph/mcp_server.py
+  s_b788f52f431250::t_c070f605811d8c 45-48,446,470-483
+cartograph/retrieve.py
+  s_b788f52f431250::t_01d5642f8348f8 150,287
+cartograph/selective_ingest.py
+  s_b788f52f431250::t_a04ecc4cb0f2e3 74,83,166,174,182-185
+cartograph/source_library.py
+  s_b788f52f431250::t_f30c813ecb5336 1-314
+cartograph/source_snapshots.py
+  s_b788f52f431250::t_4a2a7ca93d5711 116-118,277-279
+cartograph/storage.py
+  s_b788f52f431250::t_ca3aa9c4293954 102,105,125-128,279-280,326-327,341-342
+cartograph/viz/app.py
+  s_b788f52f431250::t_f3eb62d1aea79f 96,180-197,270-271,281-300
+cartograph/viz/index.html
+  s_b788f52f431250::t_f4305895850281 12-24,109-113,141,171-189,227-228,271-272,281,288,290,295,305-306,334-335
+cartograph/viz/library.html
+  s_b788f52f431250::t_c416e149622d31 1-23
+docs/source-library.md
+  s_b788f52f431250::t_a244fbf1b02d84 1-32
+tests/test_library_server.py
+  s_b788f52f431250::t_5e10c01910bc8b 1-43
+tests/test_source_library.py
+  s_b788f52f431250::t_2618d6c555b880 1-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "95b854be1c1724532d72f3558e681b76c9ea4d24",
+  "prompts": {},
+  "sessions": {
+    "s_b788f52f431250": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a277bb-389f-7011-aeb2-846572d2f018",
+        "model": "unknown"
+      },
+      "human_author": "pbathuri <taaffeite.aart@gmail.com>"
+    }
+  }
+}
